@@ -1,0 +1,197 @@
+# Shared module: Closing gates (e2e → honesty → docs → commit)
+
+The gates that run **after** the convergence loop converges clean, shared by `mega-build` and `mega-review`.
+Order matters: full e2e → honesty → doc-currency (once) → commit.
+
+## Gate 1 — Full e2e dogfood + screenshot reel (host-native in-Chrome)
+
+On reviewed-clean code, the **starting (host) agent** drives the full end-to-end user flow in its host-native
+browser — **Claude-in-Chrome when Claude drives, Codex-in-Chrome when Codex drives** (the repo's canonical
+agent-browser E2E method). This is the comprehensive pass (the earlier smoke check wasn't). It catches the
+architectural bugs unit/integration miss.
+
+### Dogfooding is MANDATORY — attempt the full setup before ever reporting it undone
+
+> **The single most common failure mode here is the agent declaring e2e "not feasible / needs your
+> environment / I'll leave that to you" without actually trying.** Both Claude and Codex do this. Do **not**.
+> You must *attempt* the setup yourself. "Skipped" / "needs your involvement" is NOT an acceptable first answer —
+> it is only acceptable after you hit a **specific, named, observed blocker** (see escape hatch).
+
+**Drive the plan's e2e flows.** If the plan has an "E2E / dogfood plan" section (it should — `mega-plan`
+requires one), **execute those named flows and check each acceptance** — that's your checklist, so there's no
+"what do I test?" ambiguity. If the plan has none (older plan / ad-hoc), derive the flows from the changed
+surface and note that the plan lacked an e2e section (a doc-currency follow-up).
+
+**Setup playbook — actually run these (don't assume any of them is impossible):**
+1. **Start the app.** If the dev server isn't already up, start it (command from `stack-detect.md`, e.g.
+   `npm run dev`) in the background and wait for it to answer on its port. Start both api + client if the flow
+   needs both.
+2. **Use the browser you're already in.** Drive the app with the host's browser tool, **reusing the existing
+   logged-in session** (the user is typically already authenticated to the app and to any third-party
+   integrations, e.g. an OAuth/SSO provider or external API). Open the page and *look* — don't assume you're
+   logged out. Only authenticate if you actually observe a logged-out state.
+3. **Inbound callbacks / webhooks → stand up a tunnel.** For flows that need a public URL (webhook deliveries,
+   OAuth redirects), start a tunnel to localhost (`cloudflared tunnel --url http://localhost:<port>`, or `ngrok`),
+   register the **dev** webhook/redirect against the tunnel URL, drive a real delivery, then tear the tunnel +
+   test webhook down at the end. (Never point a prod app at a tunnel.) **If the tunnel binary is missing and
+   there's no package manager (`brew`), download the official binary directly** (e.g. cloudflared's GitHub
+   release `cloudflared-darwin-<arch>.tgz` → `~/.local/bin`) — a missing binary is not a reason to skip; install
+   it. **If a third party's outbound handshake/delivery is itself flaky** (e.g. it stays "pending" while your
+   endpoint is provably reachable), that's a real finding to report — verify your endpoint's reachability first
+   (a bad-token request that reaches your handler), then if the external side still won't deliver, exercise the
+   downstream path with a correctly-signed local request to the live endpoint and flag the external flakiness.
+4. **Drive the real flow + capture the reel** (below).
+
+**Escape hatch — only with a specific blocker.** If a concrete step genuinely fails, report the **exact command
+and error** (e.g. `cloudflared: command not found`, `no dev DB credentials in .env`, `the browser tool isn't
+connected`), state **what you tried**, and ask the user for that **one specific thing**. Never a vague "this
+needs your environment." A blocker is something you observed after attempting — not something you assumed.
+
+**Remote / unattended — never hang on a desktop dialog.** The user may be away or steering from their phone, so
+a step that needs a **synchronous desktop approval** (e.g. `computer-use` `request_access`, an OS permission
+prompt) may **never be answered** — don't sit on a timing-out dialog. Prefer the headless / in-Chrome path that
+needs no desktop approval; if you genuinely need the user, **escalate + notify** (surface it now / fire the
+notification) rather than blocking silently until timeout.
+
+**Pre-report checklist (answer before you may call e2e anything other than "passed"):** Did you (a) try to
+start the dev server? (b) open the app in the browser and check the actual auth state? (c) for webhook/redirect
+flows, try to stand up a tunnel? If any answer is "no" and you don't have a named blocker, **go do it now.**
+
+- **Capture evidence — BOTH an image reel AND non-image proof:**
+  - **Screenshots via the in-Chrome tool ONLY** (Claude-in-Chrome / Codex-in-Chrome) — **never `computer-use` /
+    desktop screen capture.** The desktop tool needs a one-time `request_access` approval dialog that **silently
+    fails on remote / phone / headless / unattended sessions** (the user may be steering from their phone — the
+    whole `mega-mind` premise). Save an ordered reel (`s01-…`, `s02-…`) in a **local, gitignored** run dir —
+    **never commit** (secrets/real data); capture the failing state too; surface the location in the summary.
+  - **Non-image evidence is first-class, not a consolation.** For **headless / security / API-level** flows,
+    deterministic proof — **network traces, server logs, scripted in-page fetches** showing the exact behavior
+    pass *and* fail — is *equal or stronger* than a screenshot. Capture it explicitly as evidence.
+  - **Do both.** Non-image proof where it's stronger, **and** a screenshot of anything a human would see/click.
+    Non-image evidence is **not** a license to skip driving the UI — don't let "I have logs" become the new
+    "needs your environment."
+- By the end, **all three test types are green**: unit + integration (from the loop) + e2e (here).
+- **Security escalation:** if the work touches auth / payments / migrations / secrets, run a dedicated security
+  pass (`ce-security-sentinel`) on top of the generic review.
+
+The host agent drives in-Chrome directly — never a self-fixing autonomous harness. Any code changed while
+fixing an e2e bug **re-enters the convergence loop** before sign-off.
+
+## Gate 2 — Honesty gate (two-stage loop — not terminal)
+
+Ask the main agent, in plain terms:
+
+> "Truly done and ready for production? unit + integration + browser/dogfood all green? both models agree? And
+> — is there ANY test or work you left undone that you could actually finish right now?"
+
+(The last question surfaces the most.) **Docs are NOT asked about here** — they're brought current once in the
+next gate, so this gate never loops on doc staleness.
+
+**If it names ANY gap:** fix it → **re-enter the convergence loop** — and crucially, **pass the SAME reviewer
+the honesty exchange itself**: the exact question asked, what the agent found, and the changes made, then "now
+check everything again and make sure this is solid." Re-ask the honesty question → repeat until a genuine "yes"
+(≤3 typical, **5 max**; at 5, stop and surface to the user). The gate re-enters the loop with full context; it
+doesn't just end it.
+
+> **This 5-max is the honesty gate's OWN budget** — the count of honesty re-asks — separate from the convergence
+> loop's own ≤3/5 in `convergence-loop.md`. Each honesty re-ask runs the loop afresh (which has its own cap);
+> the honesty counter caps how many times *this gate* may bounce back. Two independent safety valves, not one
+> shared pool.
+
+> **This gate legitimately does real work — it's not a rubber stamp.** A clean convergence loop answers "is the
+> in-scope code correct?"; this asks the broader "is it *honestly* finished, nothing left undone?" — a question
+> the loop structurally can't, so it routinely catches the *defensible-but-incomplete* (e.g. a cross-repo
+> deliverable rationalized as out-of-scope, or a spot missed in brand-new code the loop never saw). Substantive
+> loops here are **expected and healthy**, and each counts against the ≤3/5 budget. Don't treat a non-trivial
+> honesty-gate finding as a failure of the loop — it's the gate doing its job.
+
+## Gate 3 — Final doc-currency pass (MANDATORY, runs ONCE after honesty passes)
+
+> **Not optional, and not gated by the `auto` flag or a "dry-run/test" framing.** The moment the honesty gate
+> passes, proceed **directly** into this pass — do **not** stop to ask permission, and do **not** downgrade it
+> to a "your call" suggestion or skip it because the run will stay uncommitted. Updating docs and committing are
+> *different* steps: **doc-currency always runs when honesty passes; only the commit/PR (Gate 4) is gated by
+> `auto`.** Leaving the work uncommitted does not mean leaving the docs stale. (Treat "I'll let the user decide
+> whether to run a mandatory gate" as the same avoidance failure as skipping e2e — don't.)
+
+Bring **every** related doc current to the final code (a Codex/reviewer doc-verify pass confirms nothing stale):
+
+- **Plan** — sync any implementation details that drifted; keep design/rationale. **Set `Status: Complete`
+  ONLY when this run genuinely finishes the plan's scope** — i.e. no in-scope findings remain deferred and the
+  work isn't gated on something downstream (e.g. a deploy/prod-verification step). `mega-build` at sign-off
+  normally completes the plan; **`mega-review` advances to `Complete` only if its work completes the plan** — a
+  review that fixes incremental bugs but leaves real in-scope findings deferred, or runs on already-built/
+  not-yet-deployed work, **leaves the status as-is and records the state in the log instead.** Don't stamp
+  `Complete` just because tests pass.
+- **Plan log** (`-log.md`) — final summary (see below).
+- **Plan index** (`docs/plans/README.md`) — update this plan's row/status.
+- **Feature doc** — *update the relevant existing one*; create a new one **only** if the feature is
+  new/substantial and none exists. Past-tense operational voice. If created, add it to the docs index.
+- **Touched ADR(s)** (`docs/adr/NNNN-*.md`) — update if a cross-cutting invariant changed.
+- **Test catalog** — in the repo's testing doc (e.g. `docs/TESTING.md`; create if absent): add new/changed
+  unit/integration/e2e tests, kept grouped by layer/feature and in logical order. A feature→tests *map*, not a
+  per-assertion dump.
+- **Conditional — only if the work needs special production handling** (migrations, webhook/external-service
+  config, env/secret changes, prod-only checks): add a **"Prod deploy & verification" section to the plan**.
+  Vanilla deploys need none.
+- **Running dev log (append a dated fragment — the ONLY per-run write).** Drop a per-run fragment
+  `docs/dev-log.d/<YYYY-MM-DD>-<run-id>-<slug>.md` — the `<run-id>` (task id or run nonce) is **mandatory** so
+  retries and same-day tasks never collide — holding a one-paragraph "what changed", the PR/plan link, and status
+  (`open` · `merged` · `blocked`). **A finalize writes only its own fragment; it does NOT regenerate or commit the
+  shared rollup** — doing so would make parallel worktree runs collide on one file. The newest-first rollup view
+  `docs/DEV-LOG.md` is (re)built by a **single aggregator** — post-merge, or on demand (a plain concat of
+  fragments, newest on top) — never by each parallel run. Path is configurable (defaults `docs/dev-log.d/` +
+  `docs/DEV-LOG.md`); create the dir on first use. This runs on **every** finalize (hand or auto), so the log
+  doubles as a general development activity journal, not just an overnight artifact.
+
+**Doc-verify loop (≤3 cycles):** after updating docs, have the reviewer compare docs against code and report
+stale paths/functions/flows/env-vars/test entries. Fix and re-verify until clean.
+
+## Gate 4 — Commit / PR (the `auto` flag)
+
+Honors "commit/PR only when asked," with opt-in automation:
+
+- **Default (no `auto`):** stop with changes **uncommitted** for the user to review the diff.
+- **`auto`:** after green tests + honesty pass, **commit** with a clear message (no push, no PR).
+- **`auto pr` / `auto:pr`:** commit **and open a PR feature→`dev`** via `ce-commit-push-pr base:dev` (or `/ship`).
+- **Precedence:** run flag > `.compound-engineering/config.local.yaml` setting > default (off).
+- **Branch safety:** you should already be on a feature branch from setup (see `plan-selection.md` → "Working
+  branch"). As a final guard, **never commit onto a protected/default branch** (`main`/`master`/`dev`) — if
+  somehow still there, create `feat/<plan-slug>` and commit on it. Follow the repo's commit-message conventions.
+- **Never** auto-push to a protected branch; PRs target `dev`, never `main`.
+- **Worktree mode** (`worktree.md`, when the `worktree` flag is set): the PR targets each repo's resolved
+  **`integration-target`** — which is **still `dev`, still never `main`** (the `integration-target` is `dev` by
+  convention; a repo with **no `dev` → STOP and ask**, never silently `main`). Each repo's worktree lands on
+  **its own** `integration-target` via its own PR; the plan/`Status`/`-log.md`/doc-currency ride the **home
+  repo's** feature-branch PR (`worktree.md` §4/§7). This note keeps the "never `main`" invariant intact for the
+  worktree path — it doesn't loosen it.
+
+## Final summary (to the log + the conversation)
+
+```markdown
+## Final Summary
+**Status:** Done    **Completed:** {date and time}
+- Review cycles: {N} structured + 1 adversarial — reviewer: {codex|claude}, mode: {cross-model|solo}
+- Findings: {N} found / {N} fixed / {N} won't fix
+- Tests: {N} new — unit {n} / integration {n} / e2e {n}; all green
+- Screenshot reel: {run dir}
+- Docs updated: {plan (Complete), log, index, feature doc, test catalog, ADR?, prod-verification?}
+- Commit/PR: {uncommitted | committed | PR #→dev}
+```
+
+## Gate 5 — Comprehension quiz (OPT-IN; interactive runs only)
+
+After the final summary, **offer** — don't impose — a short quiz so *you* (the human) actually understand what
+shipped. Reading a diff gives only a light understanding; much of the behavior depends on existing code paths the
+change threads through, which a diff doesn't show. A quick quiz surfaces the gap before you merge. *(Rationale:
+Thariq's "A Field Guide to Fable — Finding Your Unknowns," https://x.com/i/status/2073100352921215386 — the
+post-implementation "quiz" pattern; adapted here as an opt-in gate.)*
+
+- **Ask, via `AskUserQuestion`:** *"Done. Want a quick quiz to check your understanding of what changed? (yes / no)"*
+  Default to nothing if they decline — this never blocks sign-off and never runs unprompted.
+- **If yes:** generate **3–6 short questions** grounded in the actual change — *why* a decision was made, how the
+  new code interacts with an existing path, what an edge case now does, where the behavior would break — not
+  trivia about line counts. Ask them, then give an **answer key** with the file/line grounding, and note anything
+  the user got wrong as a "worth a second look" pointer.
+- **NEVER in the walk-away path.** The quiz assumes an engaged human at the keyboard. **Skip it entirely** for a
+  headless / `mega-mind`-supervised / unattended run (no one's there to take it) — it's a hands-on-`mega-build`
+  courtesy only. Gate it on "is this an interactive, watched run?"; if unsure, don't offer.

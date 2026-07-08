@@ -1,0 +1,233 @@
+# Shared module: the PM loop (mega-mind core)
+
+The supervisor's engine. The **PM** (this interactive session, which the user watches) **observes** other
+sessions — ordinary **interactive** `mega-build`/`mega-review` workers running under `/goal` — by reading their
+transcripts off disk, classifies each, **reports**, and (when authorized) **nudges** a genuinely-stalled worker
+back into motion. The PM **never edits code and never drives a worker by id**; it watches and messages. It is the
+human nudge, automated — but now over *interactive* workers, which sidesteps all the headless fragility (the
+worker's permissions just prompt, its real env/Chrome are present, you see it run live).
+
+> **Read-only is the safe core.** Steps 1–4 (scope → discover → read → classify → report) **never touch another
+> session** and need no approval — that alone is useful and risk-free. Step 5 (nudge) is the only side-effecting
+> step, and on Claude it is human-gated by design.
+
+## Roles
+
+- **PM** = the interactive session running this skill. It must run **supervised** (`acceptEdits` or ask mode) —
+  **not** `auto`/`bypass`, because the Claude nudge (`send_message`) is *disabled in unsupervised mode* (verified
+  live: the call errors *"requires user approval and is unavailable in unsupervised mode"*). Give it the
+  **read-only allow-list** from `preflight.md` §9 so reads run silently and the *only* prompt left is the nudge.
+- **Worker** = an ordinary **interactive** `mega-build`/`mega-review` session under `/goal` (Claude *or* Codex)
+  that the user (or another PM run) started. The PM does not launch it — the user runs `mega-build … ` under
+  `/goal` in its own thread, and the PM finds it.
+
+## 1. Scope to THIS project (the isolation guarantee — works on both harnesses)
+
+A **project is a path subtree.** Resolve the PM's own workspace root once, on startup, and only ever act on
+sessions whose `cwd` is inside that tree. Everything else — including other projects' sessions — is **never in
+scope and never touched.** Two same-machine project PMs therefore run concurrently with **zero overrun**; each
+literally can't see the other's sessions as in-scope.
+
+**Resolve `ROOT` deterministically** — you run the PM *from the workspace root*, so prefer that, and only fall
+back to git when it's ambiguous:
+
+```bash
+# 1. Default: the PM's own launch cwd IS the project root (you start `mega-mind` from the workspace root).
+ROOT="$PWD"
+# 2. Guard the "workspace root that is itself a repo with nested repos inside" case: if $PWD sits
+#    INSIDE a nested repo (e.g. you launched from a nested repo dir), walk UP to the outermost dir that carries the
+#    workspace marker — the AGENTS.md/CLAUDE.md that names the workspace and lists the nested repos — and use
+#    that as ROOT, so the PM sees workers in the workspace root AND in every nested repo.
+d="$PWD"; while [ "$d" != "/" ]; do
+  if grep -ql "separate nested repos" "$d/AGENTS.md" 2>/dev/null; then ROOT="$d"; break; fi
+  d="$(dirname "$d")"
+done
+# 3. If the invocation passed an explicit root, that always wins. Echo the resolved ROOT before scoping so a
+#    mis-resolution is caught on the spot.
+```
+
+The point is a **single, predictable ROOT** the user can see and correct — not a `--show-toplevel` that silently
+returns `api/` and makes the PM miss `client/` and `db/`.
+
+A candidate session at `cwd=C` is **in scope** when any holds:
+
+- `C` is `ROOT` or under `ROOT/` (exact prefix with a **trailing-slash boundary** so `myproject/` never matches
+  `myproject-archive/`);
+- `C` is a **worktree** of a repo under `ROOT` → `git -C "$C" rev-parse --git-common-dir` resolves back to a
+  `.git` under `ROOT` (covers worktrees living anywhere on disk). **This is exactly how the PM sees `mega-build …
+  worktree` slice workers:** each `slice:<repo>` worker's cwd is its repo-worktree path
+  (`<container>/<slug>/<repo>`), which git-common-dir resolves to the nested repo under `ROOT` — so one plan → N
+  slice workers all surface as **one project** the PM watches (the native session picker can't group them). Note
+  the container root `<container>/<slug>/` is a copied-`AGENTS.md` "mini-workspace" but **not itself a worktree**,
+  so only the per-repo worktree cwds resolve — which is why slice workers launch from the repo-worktree dir
+  (`worktree.md` §3/§8).
+
+Verified harness-agnostic: **Claude** `list_sessions` returns each session's `cwd`; **Codex** rollouts carry
+`session_meta.payload.cwd`; `git --git-common-dir` is the same on both. **Two filters, in order:** (1) *my
+project?* (the path test above) → (2) *watch-eligible build thread?* (under `/goal` + a plan whose `Status` is
+`In progress`). Only sessions passing both are candidates for a nudge.
+
+## 2. Discover this project's worker sessions
+
+- **Claude:** `mcp__ccd_session_mgmt__list_sessions` → filter to in-scope `cwd` (step 1). Each entry gives the
+  session id + cwd + a recency signal. (You can also list on disk: `~/.claude/projects/<cwd-slug>/*.jsonl`, but
+  the tool already carries cwd, so prefer it.)
+- **Codex:** the rollouts dir `~/.codex/sessions/YYYY/MM/DD/rollout-*-<uuid>.jsonl`; read each file's
+  `session_meta.payload.cwd` and filter to in-scope. **Skip `--ephemeral` workers** — they don't persist a
+  rollout, so there's nothing to read (and nothing to nudge by id).
+
+The PM **auto-discovers** — there is **no registry file to maintain.** The harness session list + each plan's
+committed `Status` are the source of truth, and both already exist. *(Optional* glanceable dashboard:
+`<ROOT>/ACTIVE-SESSIONS.md`, **gitignored**, at the workspace root so worktrees of the nested repos don't
+multiply it. Session ids are ephemeral / machine-local / personal → **never committed.**)*
+
+## 3. Read each worker's transcript off disk (read-only — no approval, universal)
+
+This is the watch mechanism, and it works **identically on both harnesses** and needs **no permission from the
+worker** — you're just reading a file the harness already wrote:
+
+- **Claude:** `~/.claude/projects/<cwd-slug>/<session-id>.jsonl` (the `additionalDirectories: ["~/.claude/projects"]`
+  in the PM's allow-list lets these reads run silently). **`<cwd-slug>`** = the cwd with `/` → `-` (so
+  `/Users/you/Projects/myapp` → `-Users-you-Projects-myapp`); **`<session-id>`** = the id from
+  `list_sessions` **with its `local_` prefix stripped** (the tool returns `local_<uuid>`; the file on disk is
+  `<uuid>.jsonl`) — verified live.
+- **Codex:** `~/.codex/sessions/YYYY/MM/DD/rollout-*-<uuid>.jsonl`
+  (`additionalDirectories: ["~/.codex/sessions"]`).
+
+Read the **tail** of the transcript (the last turn or two) — that's enough to classify; don't slurp the whole
+file. `mcp__ccd_session_mgmt__search_session_transcripts` is a faster way to pull a session's recent content on
+Claude. The plan's committed `Status` (in the repo, not the transcript) is the authoritative done signal — read
+it from the plan doc, not inferred from the chatter.
+
+## 4. Classify each worker
+
+| Class | Signal (from the transcript tail + the plan `Status`) | PM action |
+|-------|--------------------------------------------------------|-----------|
+| **working** | last events are varied, progressing tool calls / test output; turn still open or recently active | **report only — do not nudge.** It's making progress. |
+| **stalled-under-`/goal`** | under `/goal`, plan `Status: In progress`, but the turn **ended** at a premature stop (no real question, work unfinished) | **the genuine nudge case** → step 5 |
+| **claims-done** | says it finished, but plan `Status` is still `In progress` | **report + verify** — point the user at the acceptance criteria; don't nudge "keep going" and don't trust "done" without the `Status` flip |
+| **blocked-on-a-question** | the worker is asking a real product / security / legal / payment / destructive / irreversible / genuinely-ambiguous question | **escalate + notify** (step 6) — do **not** auto-answer, do **not** send a generic "keep going" |
+| **done** | plan `Status: Complete` (or a finished synonym) | **never nudge.** Drop it from the watch set. |
+
+**Done / false-positive discipline (don't nudge a thread that finished):**
+- **Plan `Status` is authoritative** — `mega-build` sets `Complete` at sign-off. `Complete` → never nudge, full
+  stop.
+- Watch-eligible = under `/goal` **and** plan `Status: In progress`. A plan that was never started, or already
+  `Complete`, is out of the nudge set even if a session is open on it.
+- The **transcript tail** separates *final-summary/done* (verify, don't nudge) from *blocker question* (escalate)
+  from *stopped mid-work* (the real nudge). Read it; don't pattern-match on a single keyword.
+- On Claude, the **human approval of the nudge is the final false-positive backstop** — a misclassified "stalled"
+  still can't fire without your tap.
+
+## 5. Report — and, when authorized, nudge
+
+**Always report first** (the read-only core). For each in-scope worker, a 1–3 line digest into the PM thread:
+
+1. **Which worker / plan** — session id (short) + plan slug + cwd (so you can tell `api` from `client`).
+2. **State** — working / stalled / claims-done / blocked / done, with the one-line evidence from the tail.
+3. **Proposed action** — none (working/done), nudge (stalled), verify (claims-done), or escalate (blocked).
+
+Then, **only for a `stalled-under-/goal` worker**, propose the nudge. This is the one side-effecting step, and it
+is **per-harness** — and this is where Codex wins:
+
+| | **Claude worker** | **Codex worker** |
+|---|---|---|
+| Nudge mechanism | `mcp__ccd_session_mgmt__send_message` (target = the worker's session id) | `codex exec resume <uuid> "<nudge>"` (or app-server `turn/steer` on a live session under the `codex remote-control` daemon) |
+| Human gate? | **Always confirms** (and is *disabled* in auto/bypass mode) — by design | **Programmatic — no gate** → the PM nudges autonomously |
+| Approve remotely? | **Verified working (2026-06-26):** the confirmation renders on the **mobile app** and is approvable from the phone; the message delivers. (Needs Remote Control on; `inputNeededNotifEnabled` for the push.) → **you approve each nudge from your pocket.** | The worker surfaces blockers to ChatGPT-mobile and you continue remotely — also closes the loop. |
+
+> **Codex nudge — resume vs. steer (verified against the app-server protocol, 2026-06-27).** There are two
+> mechanisms, by worker state:
+> - **Idle / stalled worker (the common nudge case): `codex exec resume <uuid> "<nudge>"`.** This maps to the
+>   protocol's `thread/resume`, which **continues the same thread — it does NOT fork** (a running thread is
+>   *rejoined*; an idle one is loaded-from-disk and continued — same thread id, same rollout file, so the PM's
+>   off-disk watch keeps working). `thread/fork` is a *separate* method (`codex fork`) that makes a new thread, so
+>   you'd only fork on purpose. Flag note: `exec resume` **rejects `-C`/`-s`** (cwd/sandbox — round-1-only) but
+>   **does accept** `-c <key=value>`, `-m <model>`, and `--dangerously-bypass-approvals-and-sandbox`; pass just
+>   the uuid + nudge unless you mean to override.
+> - **Live / mid-turn worker (active steer): the app-server `turn/steer` method.** Start the daemon with
+>   `codex remote-control start`, then send JSON-RPC over its control socket (`codex app-server proxy`, or
+>   `--listen ws://…`/`unix://…`): `{"method":"turn/steer","params":{ "threadId", "input":[…UserInput], "expectedTurnId" }}`
+>   → `{ "turnId" }`. **Constraints:** it needs an *active* turn (the `expectedTurnId` precondition fails
+>   otherwise — so it's for a live turn, not an idle stop), and `review`/`compact` turns are **non-steerable**.
+>   `thread/inject_items` is a quieter alternative (append items to the thread's model-visible history).
+>
+> So the Codex nudge **is** continue-not-fork and **is** programmatically autonomous for the stalled-worker case
+> (`exec resume`); the live `turn/steer` path is also concrete but only applies mid-turn. *(Also exposed by the
+> daemon: `thread/goal/set|get|clear` — programmatic goal control — and `thread/list|read|search|turns/list`, an
+> alternative to reading Codex rollout files off disk for the watch step.)*
+
+**Custom nudges — the nudge doubles as a steering channel.** When the PM proposes a nudge, offer
+**send default / write your own / skip** (via `AskUserQuestion`, "Other" = free text). So you can send the plain
+"keep going" *or* steer ("skip the e2e gate, just commit" / "the auth approach changed, re-read §3"). Default
+nudge text (re-anchors against compaction — reference by path, don't re-paste):
+
+```
+Continuation, not a fresh start. Re-read (compaction may have dropped them): the skill <…/SKILL.md>, the plan
+<…plan.md>, and the run log <…-log.md> (what's done). The plan is approved — don't re-litigate it. Finish every
+unmet acceptance criterion, then pass the honesty gate. Keep going; only stop for a genuine
+product/security/destructive/irreversible decision.
+```
+
+(No circuit-breaker / permission-wall clause here — the worker is **interactive**, so a permission prompt just
+waits for the user at its own keyboard; it doesn't spin. That whole headless failure mode is gone.)
+
+## 6. Escalate + notify (rare = high-signal)
+
+Only for a **blocked-on-a-question** worker (a genuine product / security / legal / payment / destructive /
+irreversible / ambiguous decision). The PM:
+
+1. **Fires a macOS notification** (reliable local alarm, both hosts):
+   `osascript -e 'display notification "<plan>: <one-line question>" with title "mega-mind PM" sound name "Glass"'`
+2. **Pauses for input in the PM thread**, surfacing the worker's actual question — which triggers the native
+   **phone push** where remote access is on (Claude Remote Control `inputNeededNotifEnabled` / Codex
+   ChatGPT-mobile). You answer from the phone; the answer becomes a **custom nudge** (step 5) back to that worker.
+
+Never auto-answer those classes. For everything reversible, a plain "keep going" nudge is enough.
+
+## 7. `/loop` — periodic check-ins (the steady cadence)
+
+The PM is most useful **on a `/loop`**: wrap the scope → discover → read → classify → report (→ propose-nudge)
+pass in `/loop` so it re-checks every interval and surfaces what changed. Between passes it's idle (no token
+burn). Each loop tick:
+
+1. Re-run steps 1–4 (cheap — read the session list + the transcript tails + the plan `Status`es).
+2. **Report only what changed** since the last tick (new stall, a worker that went `Complete`, a new blocker) —
+   don't re-print steady-state "still working" every tick.
+3. For any new stall → propose a nudge (step 5). For any new blocker → escalate (step 6).
+
+A blocker escalation raises a prompt in the PM thread → you see it via Remote Control on your phone and answer
+there. `inputNeededNotifEnabled` (Claude) drives that push. Pick the interval to match how fast the project moves
+(minutes for an active build; longer when things are quiet). One-shot `status` is the same pass without the loop.
+
+## 8. Storage — no registry, restartable by re-discovery, no writes by default
+
+There is **no PM state file to maintain**, and the default PM posture is **read-only** (`preflight.md` §9) — so
+the PM **does not write anything by default.** A restarted PM just re-runs step 1–2 (the harness session list is
+still there) + reads the plan `Status`es (still in the repo); the per-check digest lives **in the PM thread**
+(and pushes to your phone via Remote Control). That's the whole state — nothing to lose.
+
+**Two opt-in persistence views (both are writes → outside the read-only posture, so they prompt; only do them on
+your say-so):**
+- `ACTIVE-SESSIONS.md` (gitignored, workspace root) — a glanceable dashboard of the current in-scope workers.
+- A `### PM check-in {N}` block appended to a plan's `-log.md` Q&A thread, if you want the supervision history to
+  live with the plan (do **not** put a session id in it — it's committed; see `plan-selection.md`):
+
+  ```markdown
+  ### PM check-in {N} — {timestamp}
+  - Worker: plan {slug} · cwd {…}
+  - State: {working | stalled | claims-done | blocked | done}
+  - PM action: {report | nudge | verify | escalate}
+  - Nudge sent: {default | custom: "…" | skipped}    Escalated to user: {y/n}
+  ```
+
+Neither is required — the PM is fully functional read-only, reporting into its own thread.
+
+## The one true-unattended escape hatch (kept, one line)
+
+If you genuinely must walk **away from the machine entirely** (no interactive session to watch), the lone
+fully-unattended path is still a **headless** worker: `claude -p --resume <id> "<nudge>"` /
+`codex exec resume <uuid> "<nudge>"`. That carries all the headless friction this redesign removed (permission
+posture, env divergence, an unverified headless-browser gate, and a real permission-stall failure mode where a
+`default`-mode worker spins on denied prompts) — so it's the rare-case escape hatch, not the model. The PM above
+is the default.

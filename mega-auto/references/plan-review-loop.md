@@ -1,0 +1,107 @@
+# Shared module: Plan-document review loop (cross-model, iterate-until-clean)
+
+The iterate-until-clean cross-model review loop that operates on the **plan document itself** (not code).
+Sibling of `convergence-loop.md` — same engine (opposite-model reviewer, resume each round, adversarial pass,
+≤3/5 budget), different target: this one reviews/edits the **plan**, the convergence loop reviews/fixes **code**.
+
+> **Reviewer = the resolved `plan-reviewer` role — the OPPOSITE CLI of the `planner`** by default (`roles.md`;
+> see `host-adapter.md`); the call/resume
+> mechanics (`codex exec` / `claude -p`, resume by `--last`/`--continue` or session id, foreground + timeout,
+> false-clean guard) are identical to the code loop. This reviews the plan — **no test run, no code edits, no
+> doc sync.** If a finding implies a code change, record it *in the plan* for a later `mega-build`.
+
+> **Preserve the plan's structure when editing it (both modes).** `ce-plan` organizes work into
+> dependency-ordered **Implementation Units** (each with a stable **U-ID** + an authoritative per-unit
+> **`Files:`** list) — that structure is exactly what `ce-work` reads to **parallelize the build** (its Parallel
+> Safety Check maps the per-unit `Files:` for overlap). Fix facts/decisions *within* that structure; **never
+> flatten the units or drop per-unit `Files:`/U-IDs.** Any Testing-plan section is **additive**, not a
+> replacement. This applies to mega-plan's full-mode editing *and* the freshness gate's delta-mode refresh.
+
+## Two modes (same loop, different scope)
+
+- **Full review** (`mega-plan`) — review the **entire plan** against the current codebase and prior phases.
+  This is the canonical use; `mega-plan review-only <plan>` is exactly this loop run by itself.
+- **Delta review** (`plan-freshness.md`, at build time) — the plan was already shaped + reviewed once, then the
+  repo drifted and the plan was updated to absorb the drift. Here the loop verifies **the update**: does the
+  refreshed plan still cohere, does it actually cover the drift, did the edit introduce a gap or contradiction?
+  Scope the prompt to the changed files + the edited plan sections (the diff since the baseline), but still let
+  the reviewer flag anything the drift broke elsewhere.
+
+## Preparation (before round 1)
+
+- Read `CLAUDE.md`/`AGENTS.md` + the docs index for project context.
+- Read the plan fully; read its **parent plan**, dependencies, and any **prior-phase logs**.
+- **Spot-check factual claims** (`file:line`, function names, schema fields, "current behavior") against the
+  code **as it is now** — drift is the highest-value finding.
+- Build the list of plan-referenced files to hand the reviewer.
+- For **delta mode**, also collect the drift context: `git diff --name-only <baseline>..HEAD` (plan-relevant
+  files) and the plan's own edit diff, so the reviewer sees exactly what changed and why.
+
+## The loop (≤3 cycles typical, 5 max)
+
+Spawn/resume the reviewer via `host-adapter.md`. **Round-1 prompt (full mode):**
+
+```
+Read the plan at {PLAN_FILE_PATH}. Also read: {PARENT_PLAN}, {PRIOR_PHASE_PLANS+LOGS}, CLAUDE.md/AGENTS.md.
+Then read the current state of these plan-referenced files to verify factual claims: {PLAN_REFERENCED_FILES}.
+Review the PLAN DOCUMENT ITSELF — not an implementation. Find every problem that would cause trouble during
+implementation or make the plan hard to trust. Check:
+1. Factual accuracy — every file:line/function/schema/'current behavior' claim matches the code NOW (quote drift).
+2. Coherence with parent plan + prior-phase logs (honored or explicitly overridden?).
+3. Scope clarity — in/out unambiguous, non-goals explicit.
+4. Decision completeness — every architectural decision picks a side with justification; flag open questions.
+5. Data-model correctness — schema internally consistent, indexes cover new queries, migrations considered.
+6. Invariant coverage — every promised rule has a numbered invariant + a test.
+7. Testing plan — the plan has a concrete Testing section covering all three layers: stack identification
+   (vitest? convex+TS→tsc? pytest? — matches what the repo actually uses), unit (pure logic), integration
+   (routes + security/error paths), and a named e2e/dogfood flow list with acceptance + setup. "We'll test it"
+   is a finding — each layer must be specific enough to execute later without guessing.
+8. Rollout safety — slices land independently with rollback paths.
+9. Risk honesty — real risks, concrete mitigations.
+10. Deferral hygiene — deferrals explicit with triggers to revisit.
+11. Internal consistency — no section contradicts another; tables match decisions.
+12. Writing quality — terse, specific, grounded.
+Do NOT edit the plan or propose code changes. Output numbered findings: section, problem, fix direction.
+```
+
+**Delta-mode round-1 prompt** (substitute for the above when invoked from `plan-freshness.md`):
+
+```
+This plan was written against baseline {BASELINE_SHA} and already reviewed once. Since then these
+plan-relevant files changed: {DRIFT_DIFF}. The plan was just edited to absorb that drift; here is its edit
+diff: {PLAN_EDIT_DIFF}. Read the updated plan at {PLAN_FILE_PATH} and the CURRENT state of {DRIFT_FILES}.
+Verify the UPDATE: (a) every plan claim still matches the code now, (b) the update actually covers the drift —
+no step is now wrong/redundant/conflicting/newly-missing, (c) the edit introduced no gap, contradiction, or
+scope creep beyond what the drift required, (d) acceptance criteria and the Testing plan are still coherent.
+Do NOT edit the plan or propose code changes. Output numbered findings: section, problem, fix direction. If the
+update is sound, say 'No issues found'.
+```
+
+**Apply findings:** categorize MUST / SHOULD / WON'T FIX (with reasons) and **edit the plan file only** — never
+touch code, tests, or other docs from this loop. Architectural disagreements are the user's call: mark WON'T FIX
+and flag them in the summary (this loop owns mechanical correctness; the user owns architecture).
+
+**Resume the SAME reviewer** each subsequent round:
+
+```
+The plan was edited to address previous findings. Re-read the plan and re-verify against the current code —
+NOT just the changed sections. Confirm prior fixes landed, look for new issues or contradictions introduced by
+the edits. Do NOT change anything. Output remaining findings, or say 'No issues found' if clean.
+```
+
+Exit when the reviewer is clean; **at 5 passes, STOP and ask the user.**
+
+## Adversarial pass (once, after the loop converges)
+
+"Try to break this plan" — dropped prior-phase steps, plausible-but-stale facts, decisions ignoring a prior
+constraint, untestable invariants, racing migrations, hidden-shared-state slices, magical-thinking mitigations,
+dumped deferrals. Edit the plan for valid findings; if edited, resume the reviewer once to confirm.
+*(In delta mode the adversarial pass is optional — the plan already had a full adversarial pass when first
+written; run it only if the drift was large.)*
+
+## Logging (write progressively)
+
+Log every cycle to the review log — **full mode** uses a distinct `-plan-review-log.md` (a plan may have both a
+review log and an execution `-log.md`); **delta mode** appends a `### Plan refresh` block to the execution
+`-log.md` (see `plan-freshness.md`). Each entry: findings table (section · problem · category · resolution) +
+the edits made. Never batch — log after each cycle.

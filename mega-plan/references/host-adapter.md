@@ -1,0 +1,120 @@
+# Shared module: Host adapter (invoking a role on the other CLI — author, review, resume)
+
+Resolves how to **call the other CLI** for any role whose resolved CLI differs from the host — as an **author**
+(the writer adapter) or a **reviewer** — and how to **resume** a reviewer across rounds. The role *model* (who does
+each phase, the config grammar, defaults, natural language) lives in `roles.md`; this module is the *invocation*.
+
+## Which CLI runs a role — an invocation decision, not just host-vs-other
+
+- **Reviewers are ALWAYS a separate headless session** (`codex exec` / `claude -p`) — never the current host
+  thread, so the reviewer is resumable and is never the writer's own thread. This holds even when the reviewer's
+  CLI == host: **solo** mode still spawns a *separate* same-model thread.
+- **A writer role runs in the current host thread ONLY when its CLI == host AND its model+effort already match
+  the current session.** Otherwise it is invoked via the **writer adapter** below with the requested `--model` +
+  effort — so `planner=codex/o3/high` on a `gpt-5.5` Codex session still spawns a correctly-configured
+  `codex exec`; it does **not** silently run as the session's model.
+- **The cross-model reviewer defaults to the opposite CLI of the writer of that phase** (`plan-reviewer` with
+  `planner`, `code-reviewer` with `builder`). Opposite CLI present → cross-model (the default); absent → **solo**.
+  `roles.md` picks the model; this module makes the call and keeps the reviewer off the writer's thread.
+
+| Writer CLI | Cross-model reviewer CLI | Author call (host thread only if writer==host & model matches) | Reviewer call |
+|------------|--------------------------|---------------------------------------------------------------|---------------|
+| `claude` | `codex` | current thread, else `claude -p` | `codex exec` |
+| `codex`  | `claude` | current thread, else `codex exec` | `claude -p` |
+
+- **`/goal` (persistence) attaches to the launching *session*** — the host CLI you run from — **not** to a role
+  invoked on the other CLI. And (*as of 2026-06*) **Codex's `/goal` is interactive-only**: a `codex exec`
+  author/builder/reviewer has no `/goal` and leans on the conductor's own loop (or `mega-mind`), while a
+  `claude -p` worker carries it. A phase authored/built on Codex must not assume `/goal`-style self-continuation.
+
+## Writer adapter — authoring a phase on the other CLI (write-to-disk contract)
+
+When a role's writer is **not** the host, the other CLI **authors the artifact on disk** and the host re-reads it.
+**Stdout is a log, never the deliverable.** (Dogfooded both directions — see any `mega-auto`/`mega-build` build
+log Gate 0.)
+
+```bash
+# Codex authors (from a Claude host, or a Codex-native builder): writes the file, then the host reads it.
+codex exec -m <model> -c model_reasoning_effort=<effort> -s workspace-write -C <worktree> "<author prompt naming the exact output path>" < /dev/null
+#   -s workspace-write  REQUIRED to write.   < /dev/null  MANDATORY (else it blocks on stdin).
+#   --skip-git-repo-check  only if <worktree> is not a git repo (a real worktree is → normally omit).
+
+# Claude authors (from a Codex host): run with cwd inside the worktree.
+claude -p --model <model> [--effort <level>] --permission-mode acceptEdits "<author prompt naming the exact output path>" < /dev/null
+#   --permission-mode acceptEdits  REQUIRED — without it `claude -p` returns exit 0 and writes NOTHING (silent-empty trap).
+```
+
+- **Verify the artifact, never the exit code.** After authoring, assert the target file **exists and is
+  non-empty** before carrying it forward — the Claude silent-empty case exits 0 with no file. Hard rule.
+- Keep the author prompt self-contained (it doesn't share your context): name the output path, the plan/task, and
+  the exact deliverable.
+
+## The reviewer is always a resumable HEADLESS session — never a one-shot in-session subagent
+
+Spawn the reviewer as a separate process and **resume the same session each round** so it keeps context and
+intent. Do **not** use an in-session Task/Agent subagent for the loop — those are one-shot and can't be resumed.
+
+### Codex as reviewer
+
+```bash
+# Round 1 — fresh session:
+codex exec "<REVIEW PROMPT>"
+
+# Round 2+ — resume the SAME session:
+codex exec resume --last "<FOLLOW-UP PROMPT>"
+```
+
+> **`codex exec resume` rejects the *session-shape* flags.** It **inherits** the original session's cwd + sandbox
+> and **rejects** `-C` (cwd) / `-s` (sandbox) — put those on the **round-1** `codex exec` only; carrying them into
+> resume out of habit errors out (an easy, non-obvious failure). It **does** still accept `-c <key=value>` (config
+> override), `-m <model>`, and `--dangerously-bypass-approvals-and-sandbox` (verified via `codex exec resume
+> --help`, 0.140.x) — so "no flags at all" is too strong; it's specifically `-C`/`-s` that don't carry. Simplest
+> habit: pass just `--last` (or the id) + the prompt unless you mean to override.
+
+### Claude as reviewer
+
+```bash
+# Round 1 — fresh session (run from the repo root so the session binds to this cwd):
+claude -p "<REVIEW PROMPT>"
+
+# Round 2+ — continue the SAME session:
+claude -p --continue "<FOLLOW-UP PROMPT>"
+```
+
+> **Timeout — don't assume the `timeout` binary exists.** macOS has no `timeout` by default (it's `gtimeout`
+> from coreutils, if installed). Prefer the harness's own per-call timeout (e.g. the Bash tool's `timeout`
+> parameter). If you want a shell-level cap, use `gtimeout 180 …` only after checking `command -v gtimeout`;
+> otherwise run the call plain and rely on the harness timeout. A large round-1 holistic review can legitimately
+> take several minutes — give it room, then tighten later rounds.
+
+> `--last` (Codex) / `--continue` (Claude) resume the most recent session in this directory. If you run other
+> headless sessions concurrently in the same repo, capture the session id from round 1 instead and resume by id
+> (`codex exec resume <UUID> …` / `claude -p --resume <session_id> …`).
+
+## Execution discipline (applies to every reviewer call)
+
+- **Foreground only, with a ~180s timeout.** Never background the reviewer or poll for it — that pattern stalls
+  when the output isn't flushed. If it doesn't finish in ~3 min, kill it and re-run with a tighter prompt.
+- **Never `sleep`/poll** for a reviewer process.
+- **Writer ≠ reviewer.** Whoever wrote/fixed the code (host, or the other CLI as the resolved writer) is never the
+  reviewer; the reviewer is a **separate session — the opposite CLI by default, or an explicitly-chosen different
+  model** (`roles.md`) — never the writer's own model/thread, and only reads + reports. Don't grade your own
+  homework — the loop ends when the *reviewer* says clean.
+- **Guard against a false "clean."** A real review cites specific files/lines/behaviors. If the reviewer returns
+  an empty, generic, or "I couldn't access the files" response, do **not** treat it as clean — the session may
+  lack read access or the prompt was too vague. Re-run with the explicit file list (and, for a Claude reviewer,
+  ensure read tools are available); only trust "No issues found" when prior rounds produced concrete,
+  file-grounded findings.
+- **Reviewer drift across rounds → latest review is authoritative, but SURFACE the conflict — don't silently
+  redo accepted work.** A resumed reviewer sometimes reverses itself: round N rejects a fix round N-1 explicitly
+  accepted. The later review wins — re-examining everything each round is the point — but a reversal of
+  *previously-accepted* work is not a routine finding: **say so to the user** ("round 3 now wants X where round 2
+  accepted Y — switching, here's why") before churning, rather than quietly undoing landed, agreed work. The user
+  may know which way is right, and silent oscillation is how the loop burns its ≤3/5 budget. (If two rounds
+  genuinely deadlock on the same point, that's the 5-pass STOP.)
+
+## Hard-failure handling
+
+If a reviewer or author call hard-fails (CLI error, auth expiry, **subscription rate-limit**), or any role invoked
+on the other CLI can't start — **STOP and surface to the user**. Never silently continue or spin. Checkpoint loop
+state in the `-log.md` (see `plan-selection.md`) so the run resumes where it left off.
