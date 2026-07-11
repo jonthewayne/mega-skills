@@ -194,7 +194,7 @@ artifact.
 2.  Discover         this project's worker sessions — Claude list_sessions cwd / Codex rollout cwd. No registry.
 3.  Read             each worker's transcript TAIL off disk (~/.claude/projects · ~/.codex/sessions) —
                      read-only, no approval, identical on both hosts
-4.  Classify         working / stalled-under-/goal / claims-done / blocked / done (plan Status authoritative)
+4.  Classify         working / stalled / claims-done / blocked / rate-limited (wait for reset) / done
 5.  Report + nudge   per-worker digest into this thread → for a STALLED worker only, propose a nudge
                      (send default / write your own / skip): Claude send_message (you tap-approve, works
                      from your phone) · Codex codex exec resume (programmatic, no gate)

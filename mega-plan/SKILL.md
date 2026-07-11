@@ -42,12 +42,14 @@ document**, but the call/resume mechanics are identical.
 
 ## 1. Create the draft — research + clarifying questions  *(skip in review-only mode)*
 
-> **Honor the resolved `planner` role (`roles.md`).** When the planner's CLI **is** the host, `ce-plan` + the
-> drafting run at the planner's model/effort. When the planner's CLI is the **other** CLI (e.g. "plan with Fable"
-> under a Codex host), the draft is **authored via the writer adapter** (`host-adapter.md`, write-to-disk +
-> verify-non-empty) — note that `ce-plan`'s research fan-out is host-native, so a cross-CLI planner authors the
-> plan directly (name the output path, re-read it) rather than through `ce-plan`; surface that tradeoff to the
-> user. Either way, the plan-review loop (step 3) uses the cross-model `plan-reviewer`.
+> **Honor the resolved `planner` role via the host-adapter invocation decision (`host-adapter.md`).** If the
+> planner's CLI **and model+effort** match this session, `ce-plan` + drafting run natively here. If they **differ**
+> — including a **same-CLI, different-model/effort** mismatch (you're on `gpt-5.5`, planner is `gpt-5.6`) — run the
+> decision: **interactive** → **surface it and ask the user to switch this thread** to the planner's setting
+> (native interactive is best — the gates, clarifying questions, and draft-shaping only work in your live thread);
+> **unattended** → author via the writer adapter (write-to-disk + verify-non-empty), noting `ce-plan`'s research
+> fan-out is host-native so a spawned cross-CLI planner drafts directly rather than through `ce-plan`. Either way,
+> the plan-review loop (step 3) uses the cross-model `plan-reviewer`.
 
 Invoke CE's `ce-plan` with the feature description → it fans out grounded research and **asks its own clarifying
 questions** (let it; this opening Q&A always happens, including under `fast`). It writes

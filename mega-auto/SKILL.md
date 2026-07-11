@@ -61,14 +61,18 @@ task, planning happens inside the home worktree and may reveal more repos → th
 stop-and-ask gates are governed by the **non-interactive gate policy** below.
 
 ### 3–4. Plan → plan-review  *(full path only)*
-Author the plan with the `planner` role (via the writer adapter in `host-adapter.md` when the planner is the
-other CLI), then run `references/plan-review-loop.md` + the convergence discipline with the `plan-reviewer` role
-until the plan converges. **Auto mode runs this with no user input** (see below).
+Author the plan with the `planner` role via the **host-adapter invocation decision** (`host-adapter.md`). mega-auto
+is **unattended**, so a planner/builder whose model/effort differs from the session — even same-CLI — **spawns at
+the requested setting** (no thread-switch prompt; that's the interactive path). Then run
+`references/plan-review-loop.md` + the convergence discipline with the `plan-reviewer` role until the plan
+converges. **Auto mode runs this with no user input** (see below).
 
 ### 5. Build
-Run the build with the `builder` role — `references/stack-detect.md` + `references/plan-freshness.md` + the
-implementation, tests alongside, in the worktree. (The `light` path enters here directly, using the task text as
-the spec.) A `light` task that trips a promotion threshold mid-build **upgrades to full** (`task-sizing.md`).
+Run the build with the `builder` role **via the host-adapter invocation decision** (`host-adapter.md`) —
+unattended, so a builder whose model/effort differs from the session (even same-CLI) **spawns at the requested
+setting**. Then `references/stack-detect.md` + `references/plan-freshness.md` + the implementation, tests
+alongside, in the worktree. (The `light` path enters here directly, using the task text as the spec.) A `light`
+task that trips a promotion threshold mid-build **upgrades to full** (`task-sizing.md`).
 
 ### 6. Code-review loop  *(always runs)*
 Run `references/convergence-loop.md` with the `code-reviewer` role until clean, then the adversarial pass. This is

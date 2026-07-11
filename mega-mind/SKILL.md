@@ -1,6 +1,6 @@
 ---
 name: mega-mind
-description: "A per-project PM supervisor: watch your other interactive mega-build/mega-review sessions and keep them moving. Scopes to THIS project (sessions whose cwd is in this tree — never another project's), reads each worker's transcript off disk, classifies (working / stalled-under-/goal / claims-done / blocked / done-by-plan-Status), reports, and nudges a genuinely-stalled worker past a premature stop — Claude via send_message (you tap-approve, works from your phone), Codex via codex exec resume (programmatic). Never edits code. Use when the user says 'mega mind', 'watch my builds', 'PM my sessions', 'keep my workers going', or wants a thread that supervises other threads. Read-only by default (scope→read→classify→report); nudging is the gated add-on. Run it on a /loop for steady check-ins."
+description: "A per-project PM supervisor: watch your other interactive mega-build/mega-review sessions and keep them moving. Scopes to THIS project (sessions whose cwd is in this tree — never another project's), reads each worker's transcript off disk, classifies (working / stalled-under-/goal / claims-done / blocked / rate-limited-waiting / done-by-plan-Status), reports, and nudges a genuinely-stalled worker past a premature stop — Claude via send_message (you tap-approve, works from your phone), Codex via codex exec resume (programmatic). Never edits code. Use when the user says 'mega mind', 'watch my builds', 'PM my sessions', 'keep my workers going', or wants a thread that supervises other threads. Read-only by default (scope→read→classify→report); nudging is the gated add-on. Run it on a /loop for steady check-ins."
 argument-hint: "[blank = one-shot report] [loop | loop:Ns = periodic check-ins] [status = read-only peek]"
 ---
 
@@ -70,8 +70,8 @@ Run `references/pm-loop.md`:
    (worktrees via `git --git-common-dir`; trailing-slash boundary). Other projects are never in scope.
 2. **Discover** this project's worker sessions (§2) — Claude `list_sessions` cwd / Codex rollout cwd. No registry.
 3. **Read** each worker's transcript tail off disk (§3) — universal, read-only, no approval.
-4. **Classify** (§4) — working / stalled-under-`/goal` / claims-done / blocked / done (plan `Status` is the
-   authoritative done signal; never nudge a `Complete` plan).
+4. **Classify** (§4) — working / stalled-under-`/goal` / claims-done / blocked / **rate-limited (wait for reset,
+   don't nudge)** / done (plan `Status` is the authoritative done signal; never nudge a `Complete` plan).
 5. **Report** (§5) — a short per-worker digest into this thread; then, for a genuinely-stalled worker only,
    **propose the nudge** (send default / write your own / skip). Claude: `send_message`, you tap-approve (works
    from your phone — verified). Codex: `codex exec resume`, programmatic — *two open items to confirm first

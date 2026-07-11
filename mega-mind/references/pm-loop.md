@@ -107,6 +107,7 @@ it from the plan doc, not inferred from the chatter.
 | **stalled-under-`/goal`** | under `/goal`, plan `Status: In progress`, but the turn **ended** at a premature stop (no real question, work unfinished) | **the genuine nudge case** → step 5 |
 | **claims-done** | says it finished, but plan `Status` is still `In progress` | **report + verify** — point the user at the acceptance criteria; don't nudge "keep going" and don't trust "done" without the `Status` flip |
 | **blocked-on-a-question** | the worker is asking a real product / security / legal / payment / destructive / irreversible / genuinely-ambiguous question | **escalate + notify** (step 6) — do **not** auto-answer, do **not** send a generic "keep going" |
+| **rate-limited / cooling-off** | a **model-provider** usage/rate limit in the tail — Anthropic/OpenAI quota / plan-limit / "resets at 1:56 AM" / "try again in ~3.5h" — from the worker's model **or** a model it delegates to (a Codex `builder` a Claude worker invokes). **A bare `429` with no provider/quota/reset corroboration is NOT this** (likely the app under test or an unrelated API). | **WAIT — do not nudge, do not escalate** → §5a: attribute the limited model, wait for *its* reset, notify **once**, then **probe by attempting a resume** (auto on Codex, one tap on Claude). |
 | **done** | plan `Status: Complete` (or a finished synonym) | **never nudge.** Drop it from the watch set. |
 
 **Done / false-positive discipline (don't nudge a thread that finished):**
@@ -116,6 +117,10 @@ it from the plan doc, not inferred from the chatter.
   `Complete`, is out of the nudge set even if a session is open on it.
 - The **transcript tail** separates *final-summary/done* (verify, don't nudge) from *blocker question* (escalate)
   from *stopped mid-work* (the real nudge). Read it; don't pattern-match on a single keyword.
+- A **provider-attributed rate-limit / quota / reset signal** in the tail is **cooling-off, not a stall** — never
+  nudge it (the worker literally can't proceed); wait for the reset and probe-resume (§5a). (A **bare `429`** with
+  no provider/quota/reset corroboration is **not** this — likely the app under test — so don't park on it.) This
+  is the single most common way a naive "keep going" nudge wastes everyone's time.
 - On Claude, the **human approval of the nudge is the final false-positive backstop** — a misclassified "stalled"
   still can't fire without your tap.
 
@@ -127,8 +132,10 @@ it from the plan doc, not inferred from the chatter.
 2. **State** — working / stalled / claims-done / blocked / done, with the one-line evidence from the tail.
 3. **Proposed action** — none (working/done), nudge (stalled), verify (claims-done), or escalate (blocked).
 
-Then, **only for a `stalled-under-/goal` worker**, propose the nudge. This is the one side-effecting step, and it
-is **per-harness** — and this is where Codex wins:
+Then, **only for a `stalled-under-/goal` worker**, propose the nudge — **plus** the one explicit exception: a
+**cooldown-probe resume** for a rate-limited worker whose window has reopened (§5a step 4), which uses this same
+nudge mechanism + gate. No other class fires it. This is the one side-effecting step, and it is **per-harness** —
+and this is where Codex wins:
 
 | | **Claude worker** | **Codex worker** |
 |---|---|---|
@@ -172,6 +179,39 @@ product/security/destructive/irreversible decision.
 (No circuit-breaker / permission-wall clause here — the worker is **interactive**, so a permission prompt just
 waits for the user at its own keyboard; it doesn't spin. That whole headless failure mode is gone.)
 
+## 5a. Rate-limited / cooling-off workers — WAIT, don't nudge (absorb the "keep going" for the user)
+
+A worker — or a model it delegates to (a Codex `builder` invoked from a Claude worker, and vice versa) — can hit
+a **usage / rate limit** mid-run. The tail shows a limit/quota/`429` error, usually with a **reset time**
+("resets at 1:56 AM" / "try again in ~3.5h"). This is **not** a stall (don't nudge) and **not** a decision blocker
+(don't escalate) — it's a **timed wait**. Handle it so the user never hand-types "keep going" after a limit again:
+
+1. **Detect + attribute — never on a bare `429`.** Only cooling-off when the limit is **attributable to a model
+   provider** (Anthropic/OpenAI usage-limit / quota / plan-limit / reset-time language) — from the worker's own
+   model **or** a model it delegates to. A rate-limited **Codex builder** blocks a Claude worker → wait on
+   **Codex's** reset, not the worker's. A bare `429` with no provider/quota/reset corroboration is likely the app
+   under test — don't park on it.
+2. **Record a cooldown *episode*.** Key it by **worker + limited provider/model + reset-window / error
+   fingerprint**, and store **`cooldown_until`** (the reset ETA if given; else a short default probe interval) in
+   the PM's **in-thread working state** (no file — §8). "Notify once" is scoped to this episode key. (A PM restart
+   loses the state and may re-notify the same episode once — acceptable.)
+3. **WAIT — don't nudge, don't escalate, don't re-notify.** Notify **once** for the episode: *"Worker X is
+   rate-limited on `<model>`; waiting for reset (~`<ETA>`). I'll resume it then — no action needed **during the
+   wait**."* Never re-ping every tick.
+4. **Probe by ATTEMPTING a resume — a stalled transcript won't change on its own.** You can't observe the limit
+   clearing by re-reading a stopped worker; the only clearing signal is *trying*. At `cooldown_until` (and, with
+   no ETA, at bounded probe intervals): **first re-classify** — re-read plan `Status` + the tail; if it's now
+   `Complete`, `working`, or `blocked-on-a-question`, **cancel the cooldown** (never resume a finished or
+   human-steered worker) — then **attempt the resume** (the step-5 nudge). If the attempt hits the **same limit
+   again**, extend `cooldown_until` and keep waiting; don't spam.
+5. **The resume respects the normal nudge gate.** **Codex** worker → programmatic resume, **zero-touch**.
+   **Claude** worker → the resume raises the usual **one approval prompt at the reset moment** (surfaced to your
+   phone) and resumes **only after you approve** — *not* "no action needed" for the resume itself; only the
+   *waiting* is no-action. Either way the PM absorbs the wait; Codex additionally removes the tap.
+
+The PM **absorbs the wait**: one heads-up with an ETA, no babysitting, and the worker resumes (auto on Codex, one
+tap on Claude) when the window reopens — instead of you hand-typing "keep going" hours later.
+
 ## 6. Escalate + notify (rare = high-signal)
 
 Only for a **blocked-on-a-question** worker (a genuine product / security / legal / payment / destructive /
@@ -195,6 +235,10 @@ burn). Each loop tick:
 2. **Report only what changed** since the last tick (new stall, a worker that went `Complete`, a new blocker) —
    don't re-print steady-state "still working" every tick.
 3. For any new stall → propose a nudge (step 5). For any new blocker → escalate (step 6).
+4. A **rate-limited** worker (§5a) carries a **`cooldown_until`** in the PM's in-thread state; the `/loop` keeps
+   its single global cadence and **skips that worker every tick until the first tick at/after its deadline**, when
+   it re-classifies + attempts the resume (§5a step 4). No nudge into the wall, no re-notify. Other workers keep
+   normal cadence — one cooling off never stalls the loop. (Ephemeral in-thread state, not a registry.)
 
 A blocker escalation raises a prompt in the PM thread → you see it via Remote Control on your phone and answer
 there. `inputNeededNotifEnabled` (Claude) drives that push. Pick the interval to match how fast the project moves

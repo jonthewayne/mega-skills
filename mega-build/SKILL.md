@@ -82,7 +82,10 @@ deliberate step after merge** (`worktree.md` §7c) — never automatic.
 ## 1. Build (host-native by default; the `builder` role selects the model)
 
 - **Default:** the **host agent builds in its own thread** — Claude-host → `ce-work`; Codex-host → its own
-  build thread. One agent owns the build.
+  build thread. One agent owns the build. **But run the `builder` through the host-adapter invocation decision
+  after role resolution** (`host-adapter.md`): if the builder's model/effort differ from this session — even
+  same-CLI (you're on `gpt-5.5`, builder is `gpt-5.6`) — **interactive** surfaces a thread-switch, **unattended**
+  spawns at the requested setting. Don't assume the current thread's model is the builder's.
 - **Goal-mode persistence comes from `/goal`, not self-issued here.** This skill runs the build sequence (and its
   internal convergence + honesty loops iterate on their own); but "keep going to completion across premature
   stops" comes from running it **under `/goal`** (Claude *or* Codex, interactively: `/goal <criteria>` then

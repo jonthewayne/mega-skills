@@ -1,23 +1,39 @@
-# Shared module: Host adapter (invoking a role on the other CLI — author, review, resume)
+# Shared module: Host adapter (invoking a role in a spawned CLI — author, review, resume)
 
-Resolves how to **call the other CLI** for any role whose resolved CLI differs from the host — as an **author**
-(the writer adapter) or a **reviewer** — and how to **resume** a reviewer across rounds. The role *model* (who does
-each phase, the config grammar, defaults, natural language) lives in `roles.md`; this module is the *invocation*.
+Resolves how to **call a spawned CLI** for any role that runs **outside the current thread** — a **different CLI**,
+*or the **same CLI at a different model/effort***, as an **author** (the writer adapter) or a **reviewer** — and how
+to **resume** a reviewer across rounds. The role *model* (who does each phase, the config grammar, defaults,
+natural language) lives in `roles.md`; this module is the *invocation*.
 
 ## Which CLI runs a role — an invocation decision, not just host-vs-other
 
 - **Reviewers are ALWAYS a separate headless session** (`codex exec` / `claude -p`) — never the current host
   thread, so the reviewer is resumable and is never the writer's own thread. This holds even when the reviewer's
   CLI == host: **solo** mode still spawns a *separate* same-model thread.
-- **A writer role runs in the current host thread ONLY when its CLI == host AND its model+effort already match
-  the current session.** Otherwise it is invoked via the **writer adapter** below with the requested `--model` +
-  effort — so `planner=codex/o3/high` on a `gpt-5.5` Codex session still spawns a correctly-configured
-  `codex exec`; it does **not** silently run as the session's model.
+- **Run mode drives this — and it is NOT the `auto` flag.** `auto`/`auto pr` only change *commit/PR* behavior; a
+  `mega-build auto` run is still **interactive** (a human is watching). Run mode = **interactive** (`mega-plan`,
+  `mega-build`, `mega-review` — a human is present) vs **unattended** (`mega-auto`, or a deliberately-headless
+  `claude -p`/`codex exec` worker — no human). **Every writer phase resolves its role, then runs this decision**
+  (including a same-CLI, different-model/effort mismatch — don't assume the host builds in-thread).
+- **A writer role runs in the current host thread ONLY when its CLI == host AND its model AND effort already
+  match the current session.** Otherwise the requested model/effort is honored via the **writer adapter** below —
+  *how* depends on run mode:
+  - **Interactive: SURFACE it, don't silently sub-thread.** For a host-CLI writer whose **model _or_ effort**
+    differs from the session, **stop and ask the user to switch this thread** to the requested setting — e.g.
+    *"You asked to plan with `gpt-5.6`, but this thread is `gpt-5.5`. Switch the thread to 5.6 so it plans here,
+    interactively."* Native-in-thread is strongly preferred for **interactive-authoring phases** (notably
+    `mega-plan`'s `planner`) where the gates/clarifying-questions/draft-shaping only work in your live thread. If
+    the setting **can't be matched in-thread** (e.g. the thread exposes no effort control, or current effort is
+    unknown), say so and offer the headless sub-process as the fallback — never silently proceed at the wrong
+    setting.
+  - **Unattended (no human to switch):** spawn the correctly-configured `codex exec` / `claude -p` at the
+    requested `--model` + effort — so `planner=codex/o3/high` on a `gpt-5.5` session still authors at o3; it does
+    **not** silently run as the session's model. (Reviewers always spawn regardless — see above.)
 - **The cross-model reviewer defaults to the opposite CLI of the writer of that phase** (`plan-reviewer` with
   `planner`, `code-reviewer` with `builder`). Opposite CLI present → cross-model (the default); absent → **solo**.
   `roles.md` picks the model; this module makes the call and keeps the reviewer off the writer's thread.
 
-| Writer CLI | Cross-model reviewer CLI | Author call (host thread only if writer==host & model matches) | Reviewer call |
+| Writer CLI | Cross-model reviewer CLI | Author call (host thread only if writer==host & model+effort match) | Reviewer call |
 |------------|--------------------------|---------------------------------------------------------------|---------------|
 | `claude` | `codex` | current thread, else `claude -p` | `codex exec` |
 | `codex`  | `claude` | current thread, else `codex exec` | `claude -p` |
@@ -27,11 +43,13 @@ each phase, the config grammar, defaults, natural language) lives in `roles.md`;
   author/builder/reviewer has no `/goal` and leans on the conductor's own loop (or `mega-mind`), while a
   `claude -p` worker carries it. A phase authored/built on Codex must not assume `/goal`-style self-continuation.
 
-## Writer adapter — authoring a phase on the other CLI (write-to-disk contract)
+## Writer adapter — authoring a phase in a spawned CLI (write-to-disk contract)
 
-When a role's writer is **not** the host, the other CLI **authors the artifact on disk** and the host re-reads it.
-**Stdout is a log, never the deliverable.** (Dogfooded both directions — see any `mega-auto`/`mega-build` build
-log Gate 0.)
+Used whenever a writer phase runs **outside the current thread** — either a **different CLI**, or the **same CLI at
+a different model/effort** (in an **unattended** run, *or* an **interactive** run where the user accepted this
+subprocess fallback instead of switching the thread). The spawned CLI **authors the artifact on disk** and the
+host re-reads it. **Stdout is a log, never the deliverable.** (Dogfooded both directions — see any
+`mega-auto`/`mega-build` build log Gate 0.)
 
 ```bash
 # Codex authors (from a Claude host, or a Codex-native builder): writes the file, then the host reads it.
