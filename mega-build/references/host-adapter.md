@@ -114,6 +114,19 @@ claude -p --continue "<FOLLOW-UP PROMPT>"
 - **Foreground only, with a ~180s timeout.** Never background the reviewer or poll for it — that pattern stalls
   when the output isn't flushed. If it doesn't finish in ~3 min, kill it and re-run with a tighter prompt.
 - **Never `sleep`/poll** for a reviewer process.
+- **Long-running spawned calls (a delegated author/builder) — verify PROGRESS, not liveness.** The ~180s rule is
+  for a *reviewer*; a delegated author/builder (`codex exec` / `ce-work-beta delegate`) can legitimately run for a
+  long time, so you can't just short-timeout it. But **alive ≠ producing**: a model call can hang — process alive,
+  turn "open," yet **zero output, no tool calls, no error, no rate-limit** — for *hours* (a real incident: a
+  `codex exec` builder printed its banner, produced nothing, and sat 6.5h). So for any long call, confirm it is
+  **producing** — its output/log is **growing** and/or files are **changing** — within a bounded window. **Alive
+  but silent past `T_hang` (~10–15 min) with no error/limit = *suspected* hung — don't kill on the timer alone**
+  (a compile / test suite / large download / migration can legitimately emit nothing that long): **corroborate
+  first** (a **second silent window**, or **no child-process CPU/I·O** on the spawned pid via `ps`), then **kill
+  the process _tree_ (confirm it exited) + relaunch** and **positively verify output resumes** within a couple
+  minutes. Do **not** trust "still running" as progress. (Distinguish from a *provider rate-limit*, which shows an
+  actual limit/reset and IS a timed wait — never conflate a silent hang with a rate-limit, or the wait is
+  infinite. `mega-mind`'s `pm-loop.md` §4a is the watch-side twin.)
 - **Writer ≠ reviewer.** Whoever wrote/fixed the code (host, or the other CLI as the resolved writer) is never the
   reviewer; the reviewer is a **separate session — the opposite CLI by default, or an explicitly-chosen different
   model** (`roles.md`) — never the writer's own model/thread, and only reads + reports. Don't grade your own
@@ -133,6 +146,9 @@ claude -p --continue "<FOLLOW-UP PROMPT>"
 
 ## Hard-failure handling
 
-If a reviewer or author call hard-fails (CLI error, auth expiry, **subscription rate-limit**), or any role invoked
-on the other CLI can't start — **STOP and surface to the user**. Never silently continue or spin. Checkpoint loop
-state in the `-log.md` (see `plan-selection.md`) so the run resumes where it left off.
+If a reviewer or author call hard-fails (CLI error, auth expiry, can't-start), or any role invoked on the other
+CLI can't start — **STOP and surface to the user**. Never silently continue or spin. **A `subscription/provider
+rate-limit` is mode-specific, not a blanket STOP:** an *interactive* call **stops + surfaces** (you decide); a
+*supervised `mega-mind` worker* enters the `pm-loop.md` §5a **cooldown** (wait for reset → auto-resume, no
+hand-typed "keep going"); an *unattended conductor* **checkpoints + parks or waits** per its contract. Everything
+else STOPs. Checkpoint loop state in the `-log.md` (see `plan-selection.md`) so the run resumes where it left off.

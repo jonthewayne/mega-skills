@@ -94,16 +94,19 @@ worker** — you're just reading a file the harness already wrote:
 - **Codex:** `~/.codex/sessions/YYYY/MM/DD/rollout-*-<uuid>.jsonl`
   (`additionalDirectories: ["~/.codex/sessions"]`).
 
-Read the **tail** of the transcript (the last turn or two) — that's enough to classify; don't slurp the whole
-file. `mcp__ccd_session_mgmt__search_session_transcripts` is a faster way to pull a session's recent content on
-Claude. The plan's committed `Status` (in the repo, not the transcript) is the authoritative done signal — read
+**Cheap signals FIRST, tail read only on a transition (§4a).** Compute the `stat`/`git` deltas (§4a) before
+touching a transcript; read the **tail** (the last turn or two — never the whole file) **only when a signal flags
+a state change** (a new stop, a suspected hang, an ETA reached). A steadily-growing worker needs no tail read at
+all — that's the token discipline. `mcp__ccd_session_mgmt__search_session_transcripts` is a faster way to pull a
+session's recent content on Claude when you do need it. The plan's committed `Status` (in the repo, not the transcript) is the authoritative done signal — read
 it from the plan doc, not inferred from the chatter.
 
 ## 4. Classify each worker
 
 | Class | Signal (from the transcript tail + the plan `Status`) | PM action |
 |-------|--------------------------------------------------------|-----------|
-| **working** | last events are varied, progressing tool calls / test output; turn still open or recently active | **report only — do not nudge.** It's making progress. |
+| **working** | **positive progress since the last check** — the transcript/log is growing with **substantive events** (new tool calls, test output, model reasoning) and/or file **content** is changing. NOT merely new bytes, a heartbeat line, or "turn open / process alive" (§4a). | **report only — do not nudge.** It's making progress. |
+| **hung / no-progress** | alive (turn "open", process running) but **produces nothing** — transcript/log **static** (no new substantive events), **no file-content change** for > `T_hang` (~10–15 min), **no provider limit** (so *not* cooling-off), **not** a clean stop. `T_hang` silence = ***suspected*-hung → corroborate** (a 2nd silent window / no child CPU·I·O) **before confirming** (§4a). | **surface with evidence (alive Xh · log static Ym · 0 changes) — never call it "working", never wait (no reset is coming), never plain-"keep going".** On *confirmed* hung: interrupt + relaunch (confirm the process tree exited first), then verify output resumes (§4a). |
 | **stalled-under-`/goal`** | under `/goal`, plan `Status: In progress`, but the turn **ended** at a premature stop (no real question, work unfinished) | **the genuine nudge case** → step 5 |
 | **claims-done** | says it finished, but plan `Status` is still `In progress` | **report + verify** — point the user at the acceptance criteria; don't nudge "keep going" and don't trust "done" without the `Status` flip |
 | **blocked-on-a-question** | the worker is asking a real product / security / legal / payment / destructive / irreversible / genuinely-ambiguous question | **escalate + notify** (step 6) — do **not** auto-answer, do **not** send a generic "keep going" |
@@ -124,13 +127,62 @@ it from the plan doc, not inferred from the chatter.
 - On Claude, the **human approval of the nudge is the final false-positive backstop** — a misclassified "stalled"
   still can't fire without your tap.
 
+## 4a. Progress ≠ liveness — the cheap hang detector (run this FIRST, it's near-free)
+
+**Process-alive is not progress.** A model call can hang: the process stays alive, the turn stays "open," but it
+produces *nothing* — no reasoning, no tool calls, no log growth, no file changes — for hours, with **no error and
+no rate-limit** (a silently-hung model call). Trusting liveness (or "turn still open") as progress is the single
+worst PM mistake — it leaves a dead worker sitting for hours (a real incident: alive 6h34m, log untouched ~6.5h,
+zero files changed, and the PM called it "working"). Guard it with a **cheap, token-light** signal computed
+**before** any transcript-read or reasoning.
+
+Per worker, per tick, compute vs the last tick (store the tiny fingerprint in the PM's in-thread state, §8):
+- **transcript growth** — `stat` the worker's `.jsonl` **mtime + size** (`stat -f '%m %z'` / Linux `-c '%Y %s'`),
+  **and** cheaply confirm the new bytes are a *substantive* event (a model/tool/output record) — not a
+  heartbeat/metadata line — so write-noise can't mask a hang.
+- **file changes** — a **content fingerprint**: hash of `git -C <cwd> status --porcelain -z` **plus `git diff`
+  (the actual patch)** plus untracked files' `stat` (mtime+size) — *not* a line count or `--shortstat` total, so an
+  in-place same-size edit (or a growing untracked file) still moves the hash. (Transcript growth is the **primary**
+  signal — a producing agent emits events constantly; the file fingerprint is the corroborator.)
+- **process alive?** — only a tiebreaker; **alive + not-growing = the hang**, not health.
+- **first sight (no prior tick to delta against):** use the transcript's **mtime age** + process state as the
+  baseline — if it's *already* older than `T_hang` on the very first observation, inspect the tail immediately
+  (else a PM started mid-hang would sleep another `T_hang` on an already-dead worker).
+
+Classify by these signals FIRST, spending tokens on the tail only when a signal demands a decision. **Precedence,
+not a timing race (this is the incident bug):**
+1. **A corroborated provider usage/limit error in the tail → cooling-off (§5a)** — regardless of how long the
+   reset is (a reset can be *shorter* than `T_hang`). An attributable limit **always** wins: it's the only
+   legitimate "alive but not producing" state. **Never infer cooling-off from silence alone** — no limit evidence,
+   no wait, or a silent hang becomes an *infinite* wait.
+2. **Silence with NO limit evidence, past `T_hang` → *suspected*-hung.** Do **not** kill on the timer alone — a
+   compile / test suite / large download / migration can legitimately emit nothing for 10–15 min. **Corroborate
+   first:** a **second silent window**, OR no child-process CPU/I·O on the spawned pid (`ps`/activity), OR the last
+   tool context implies output was due. Only a *corroborated* suspected-hung → **confirmed hung / no-progress**
+   (§4 → interrupt + relaunch: confirm the old process tree exited, then positively verify output resumes).
+3. **Growth (substantive)** → **working**; cheap-check again next tick (no transcript slurp).
+4. **Turn cleanly ended at a premature stop** → **stalled-under-`/goal`** (nudge, §5).
+
+**Positive-verify after any relaunch/resume:** confirm output *actually resumes* (the log grows within a couple
+minutes) rather than assuming the relaunch took — the same liveness≠progress trap applies to the restart.
+
+**Token efficiency falls out of this:** the per-tick check is a couple of `stat`/`git` calls — **near-zero
+tokens**, no transcript re-read, no re-reasoning. A steadily-producing worker costs almost nothing to confirm; a
+hang is *detected* by the cheap static-mtime signal, not by expensive re-analysis. Only a state **change** (new
+stall, suspected hang, ETA reached) "costs" a tail-read + a decision. (And if **every** watch-eligible worker is
+cooling-off *with a known reset ETA*, lengthen the whole `/loop` cadence to the nearest ETA — a long sleep —
+instead of ticking tight; §7. With no watch-eligible workers at all, use the ordinary idle cadence or stop the
+loop — there's nothing to anchor a sleep to.)
+
 ## 5. Report — and, when authorized, nudge
 
 **Always report first** (the read-only core). For each in-scope worker, a 1–3 line digest into the PM thread:
 
 1. **Which worker / plan** — session id (short) + plan slug + cwd (so you can tell `api` from `client`).
-2. **State** — working / stalled / claims-done / blocked / done, with the one-line evidence from the tail.
-3. **Proposed action** — none (working/done), nudge (stalled), verify (claims-done), or escalate (blocked).
+2. **State** — working / **hung-no-progress** / stalled / claims-done / blocked / **rate-limited** / done, with
+   the one-line evidence (for hung: `alive Xh · log static Ym · 0 changes`; for rate-limited: `<model> · reset ~ETA`).
+3. **Proposed action** — none (working/done), **interrupt+relaunch (confirmed hung)**, **wait (rate-limited)**,
+   nudge (stalled), verify (claims-done), or escalate (blocked).
 
 Then, **only for a `stalled-under-/goal` worker**, propose the nudge — **plus** the one explicit exception: a
 **cooldown-probe resume** for a rate-limited worker whose window has reopened (§5a step 4), which uses this same
@@ -231,14 +283,23 @@ The PM is most useful **on a `/loop`**: wrap the scope → discover → read →
 pass in `/loop` so it re-checks every interval and surfaces what changed. Between passes it's idle (no token
 burn). Each loop tick:
 
-1. Re-run steps 1–4 (cheap — read the session list + the transcript tails + the plan `Status`es).
+1. Re-run steps 1–4 **cheap-signal-first** (§4a): the `stat`/`git` deltas per worker come **before** any
+   transcript read — only read a tail when a delta says a worker changed state. A steadily-producing worker costs
+   a couple of shell calls, not a re-read + re-reason.
 2. **Report only what changed** since the last tick (new stall, a worker that went `Complete`, a new blocker) —
    don't re-print steady-state "still working" every tick.
-3. For any new stall → propose a nudge (step 5). For any new blocker → escalate (step 6).
+3. For any new stall → propose a nudge (step 5). For any new **hung / no-progress** worker (§4a — alive but log
+   static > `T_hang`, no limit) → **surface it with the evidence + recommend interrupt + relaunch** (never wait on
+   it, never plain-"keep going"). For any new blocker → escalate (step 6).
 4. A **rate-limited** worker (§5a) carries a **`cooldown_until`** in the PM's in-thread state; the `/loop` keeps
    its single global cadence and **skips that worker every tick until the first tick at/after its deadline**, when
    it re-classifies + attempts the resume (§5a step 4). No nudge into the wall, no re-notify. Other workers keep
-   normal cadence — one cooling off never stalls the loop. (Ephemeral in-thread state, not a registry.)
+   normal cadence — one cooling off never stalls the loop. **If EVERY watch-eligible worker is cooling-off *with a
+   known `cooldown_until`* (done / out-of-scope workers are already out of the watch set), back the whole `/loop`
+   cadence off to the nearest `cooldown_until` (a long sleep) instead of ticking tight** — the biggest token saver
+   during a wait. If ANY watch-eligible worker is working / claims-done / hung / stalled / blocked / unknown, keep
+   normal cadence; with **no watch-eligible workers at all**, drop to the ordinary idle cadence (or stop the loop)
+   — nothing to anchor a long sleep to. (Ephemeral in-thread state, not a registry.)
 
 A blocker escalation raises a prompt in the PM thread → you see it via Remote Control on your phone and answer
 there. `inputNeededNotifEnabled` (Claude) drives that push. Pick the interval to match how fast the project moves
@@ -260,8 +321,8 @@ your say-so):**
   ```markdown
   ### PM check-in {N} — {timestamp}
   - Worker: plan {slug} · cwd {…}
-  - State: {working | stalled | claims-done | blocked | done}
-  - PM action: {report | nudge | verify | escalate}
+  - State: {working | hung-no-progress | stalled | claims-done | blocked | rate-limited | done}
+  - PM action: {report | interrupt+relaunch | wait | nudge | verify | escalate}
   - Nudge sent: {default | custom: "…" | skipped}    Escalated to user: {y/n}
   ```
 
