@@ -119,7 +119,8 @@ The detailed procedures live in each skill's `references/` modules (see [Archite
 2.  Convergence loop cross-model CODE review vs the plan → fix → resume the SAME reviewer →
                      "re-examine everything, not the delta" → ≤3 typical/5 max → adversarial pass.
                      Never exits with red/untested code.
-3.  E2E dogfood      full real flow in-Chrome on reviewed-clean code + gitignored screenshot reel;
+3.  E2E dogfood      full real flow in-Chrome on reviewed-clean code + a committed e2e reel in
+                     docs/e2e/<plan-slug>/ (real-data/secret frames held to gitignored _private/);
                      any code changed to fix an e2e bug RE-ENTERS step 2
 4.  Honesty gate     "truly done, nothing left undone?" → on any gap, fix → re-enter step 2 → re-ask
 5.  Doc-currency     MANDATORY once: plan(+Status) · log · plan index · feature doc · ADR · test catalog

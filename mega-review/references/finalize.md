@@ -61,8 +61,27 @@ flows, try to stand up a tunnel? If any answer is "no" and you don't have a name
   - **Screenshots via the in-Chrome tool ONLY** (Claude-in-Chrome / Codex-in-Chrome) — **never `computer-use` /
     desktop screen capture.** The desktop tool needs a one-time `request_access` approval dialog that **silently
     fails on remote / phone / headless / unattended sessions** (the user may be steering from their phone — the
-    whole `mega-mind` premise). Save an ordered reel (`s01-…`, `s02-…`) in a **local, gitignored** run dir —
-    **never commit** (secrets/real data); capture the failing state too; surface the location in the summary.
+    whole `mega-mind` premise). Save an ordered reel (`s01-…`, `s02-…`) to the e2e folder
+    **`docs/e2e/<plan-slug>/`** (path configurable); capture the failing state too; keep it to the **flows that
+    matter** (a handful of frames, not every click). The reel is committed **at Gate 4 per the `auto` flag** —
+    default runs leave it written-but-uncommitted like the rest of the diff — so report its path **and** whether it
+    was actually committed.
+    - **Before capture — guarantee the private lane is ignored, and clean-replace.** Ensure
+      `docs/e2e/<plan-slug>/_private/` is gitignored (write/verify the rule; `git check-ignore` it — a downstream
+      repo may have no matching rule). Then **clear the public folder's prior frames** (preserving the ignore
+      rule), so a shorter new reel can't leave a stale — possibly sensitive — shot behind.
+    - **Sensitivity guard (project-agnostic, FAIL-CLOSED).** Classify **each** frame explicitly: *does it show
+      **real user/account data**, PII, or a **secret/token**?* **If yes — OR you're unsure — OR it's any
+      authenticated view → it goes to the gitignored `_private/`** (default-private on doubt). Only clearly
+      public / pre-login / seeded-dummy-data frames land in the committed folder.
+    - **Before commit (Gate 4) — assert nothing sensitive is tracked OR staged, in this order.** First
+      **`git ls-files '*_private/*'` must be empty** (catches a `_private` frame already *tracked* from before the
+      ignore rule existed — `git rm --cached` it + fix the ignore if not). **Then** stage, **then**
+      `git diff --cached --name-only | grep _private` must be empty (image secrets evade text secret-scanners, so
+      this staged-path check is the backstop). Abort + surface on either.
+    - **Config knob:** `e2e_screenshots: guard-sensitive` (default) `| all-private | commit-all`, plus the folder
+      path. **`commit-all` is an explicitly-unsafe override** — it bypasses the guard and can commit real user
+      data; only use it on an app with genuinely no sensitive data, and say so.
   - **Non-image evidence is first-class, not a consolation.** For **headless / security / API-level** flows,
     deterministic proof — **network traces, server logs, scripted in-page fetches** showing the exact behavior
     pass *and* fail — is *equal or stronger* than a screenshot. Capture it explicitly as evidence.
@@ -173,7 +192,7 @@ Honors "commit/PR only when asked," with opt-in automation:
 - Review cycles: {N} structured + 1 adversarial — reviewer: {codex|claude}, mode: {cross-model|solo}
 - Findings: {N} found / {N} fixed / {N} won't fix
 - Tests: {N} new — unit {n} / integration {n} / e2e {n}; all green
-- Screenshot reel: {run dir}
+- E2E reel: `docs/e2e/{plan-slug}/` — {committed at Gate 4 | written, uncommitted (no `auto`)}; {N} sensitive frames held to gitignored `_private/`
 - Docs updated: {plan (Complete), log, index, feature doc, test catalog, ADR?, prod-verification?}
 - Commit/PR: {uncommitted | committed | PR #→dev}
 ```

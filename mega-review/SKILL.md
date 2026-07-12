@@ -70,7 +70,8 @@ baseline first (run the detected test + typecheck commands). Log every cycle.
 ## 2. Full e2e dogfood + screenshot reel
 
 Run Gate 1 of `references/finalize.md` — host-native in-Chrome full flow on reviewed-clean code, ordered
-gitignored screenshot reel, all three test types green, security escalation where relevant. Any code changed to
+committed e2e reel to `docs/e2e/<plan-slug>/` (sensitive/real-data frames held to gitignored `_private/`), all
+three test types green, security escalation where relevant. Any code changed to
 fix an e2e bug **re-enters step 1**.
 
 ## 3. Honesty gate → 4. Doc-currency (once) → 5. Commit/PR → 6. Quiz (opt-in)

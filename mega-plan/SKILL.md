@@ -86,7 +86,14 @@ Ensure the plan contains a concrete **"Testing plan" section** covering all thre
 - **Integration** — which routes/behaviors, including the security/error paths (auth required, bad input
   rejected, documented failure modes).
 - **E2E / dogfood** — the named end-to-end user flows to drive, each with its acceptance + any setup (dev
-  server, a tunnel for webhook/redirect flows, the logged-in browser session).
+  server, a tunnel for webhook/redirect flows, the logged-in browser session). **Declare the evidence per flow up
+  front:** a **human-visible** flow produces a **screenshot** in `docs/e2e/<plan-slug>/` — committed **only if
+  clearly public**; authenticated / sensitive / uncertain frames stay in the gitignored `_private/` (the build
+  captures the reel there — `finalize.md` Gate 1). An **API / headless** flow declares **deterministic non-image
+  evidence** instead (network trace / server log / scripted fetch) — non-image proof is first-class here, not a
+  fallback. Flag any flow that shows **real user data / secrets** so its shots are held to the gitignored
+  `_private/` (the project-agnostic, fail-closed sensitivity guard). Declaring this up front makes
+  verification-by-evidence part of the artifact, not an afterthought.
 
 If `ce-plan` didn't produce this section, add it. **Add it without disturbing `ce-plan`'s Implementation Units
 (U-IDs + per-unit `Files:`)** — that structure is what `ce-work` reads to parallelize the build; the Testing-plan

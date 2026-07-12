@@ -131,7 +131,8 @@ cycle.
 ## 3. Full e2e dogfood + screenshot reel
 
 Run Gate 1 of `references/finalize.md` — the starting agent drives the full end-to-end flow in its
-host-native browser on reviewed-clean code, saves an ordered, gitignored screenshot reel, confirms all three
+host-native browser on reviewed-clean code, saves an ordered e2e reel to the committed `docs/e2e/<plan-slug>/`
+(sensitive/real-data frames held to gitignored `_private/`), confirms all three
 test types green, and escalates security for auth/payments/migrations/secrets. Any code changed to fix an e2e
 bug **re-enters step 2** before sign-off.
 
