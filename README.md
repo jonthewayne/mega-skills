@@ -6,6 +6,8 @@
 
 Across all of them you pick **which model does each phase** in plain language — *"plan with Fable, build with Codex on high, review with Opus"* — via a small [**roles**](#roles-pick-the-model-per-phase) layer; the cross-model reviewer always defaults to the opposite model of whoever wrote the code. The fifth skill, [**`mega-auto`**](#mega-auto--one-issue--pr-unattended), chains the whole lifecycle for a single issue unattended (size → plan → review → build → review → PR), and a [scheduled loop](#the-loop-drain-a-board-overnight) can fan it over a task board overnight.
 
+> **Repo layout:** the five `mega-*/` folders are the installable skills (each symlinked into your agent's skills dir); **`docs/` is documentation only** — the pack's own plans (`docs/plans/`, complete with their cross-model review histories — a live demo of the flow) and the validation checklist (`docs/VALIDATION.md`). Nothing under `docs/` is ever loaded as a skill.
+
 > **Status:** early and opinionated. All five skills are authored and self-reviewed. They've been hardened through real cross-model dry-runs, but not yet validated across many live repos — a working, deliberate design pack, not a battle-tested product. See [Status](#status--honesty).
 
 ---
@@ -381,7 +383,7 @@ These runs are long and will outgrow the context window. The driver must **auto-
 
 Preflight surfaces it if auto-compaction looks disabled on a driver the run depends on, but can't flip the setting for you. (Because compaction thins skill/plan text out of context, the `mega-mind` PM's nudges always tell the worker to re-read the SKILL/plan **by path** — so a compacted worker stays on-spec.)
 
-Auto-compaction is the **backstop**, though, not the primary: the skills compact **deliberately at phase boundaries** — right after a phase settles, when the round-by-round detail is already in the `-log.md` — so the automatic kind rarely has to fire mid-task (see *Compaction is scheduled, not suffered* under [Why it's good](#why-its-good-the-design-decisions-that-matter), and each run-owning SKILL's guardrails). Whether *also* lowering Codex's threshold measurably helps on top of this is an open experiment, deliberately unadopted until measured (tracked in the research repo's validation checklist).
+Auto-compaction is the **backstop**, though, not the primary: the skills compact **deliberately at phase boundaries** — right after a phase settles, when the round-by-round detail is already in the `-log.md` — so the automatic kind rarely has to fire mid-task (see *Compaction is scheduled, not suffered* under [Why it's good](#why-its-good-the-design-decisions-that-matter), and each run-owning SKILL's guardrails). Whether *also* lowering Codex's threshold measurably helps on top of this is an open experiment, deliberately unadopted until measured (tracked in [docs/VALIDATION.md](docs/VALIDATION.md)).
 
 ### One-time setup: permissions
 
