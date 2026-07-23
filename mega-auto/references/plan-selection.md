@@ -17,7 +17,7 @@
    | 2 | Not started | 2026-03-10-feat-foo.md                 | …                                |
    | 3 | Complete    | 2026-03-01-feat-bar.md                 | …                                |
    ```
-   Ask "Which plan? (enter a number)" and wait for the reply. Exclude `*-log.md` / `*-plan-review-log.md`.
+   Ask "Which plan? (enter a number)" and wait for the reply. Exclude `*-log.md` (execution logs) and the legacy `*-plan-review-log.md` suffix (older plans; review history now lives in the plan's own appendix).
 3. **Genuinely no plan (ad-hoc work)** → fall back to the **uncommitted working tree** as the review/build
    scope (`git status`, `git diff`), and say that's what you're reviewing.
 
@@ -73,7 +73,7 @@ Create a log alongside the plan to capture the full progression — derive the p
 - Plan: `docs/plans/2026-03-12-feat-billing-import.md`
 - Log:  `docs/plans/2026-03-12-feat-billing-import-log.md`
 
-(`mega-plan`'s review uses a distinct `-plan-review-log.md` suffix; a plan may have both.)
+(`mega-plan`'s review history is a `## Plan review history` appendix inside the plan itself; the `-plan-review-log.md` suffix is legacy — recognize it on old plans, never create it.)
 
 **On startup, if a log already exists:** read it fully, use it as context (what's done, what's WON'T FIX and
 why, where the last run stopped), **resume — don't repeat**, and append a new run section:

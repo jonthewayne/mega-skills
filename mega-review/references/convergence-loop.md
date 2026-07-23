@@ -36,10 +36,18 @@ Use the host-adapter to spawn the reviewer round 1 and **resume the same session
 assesses coverage/correctness by *reading*; the **host agent** runs the actual test suite. Tell the reviewer
 not to bother running tests, only to judge whether tests exist and look adequate.)
 
+**When the run has a plan file, the host generates `{PLAN_VIEW_PATH}` before every reviewer round** (the
+reviewer is read-only and must never be told to create it). A **planless** run (ad-hoc working tree, `mega-auto`
+light path) has no plan — skip generation and omit the plan line from the prompts; the task text is the spec.
+**Multiple plans** → one view per plan (`mega-plan-view-<n>.md`), all handed to the reviewer. Generation: `VIEW=$(git rev-parse --git-dir)/mega-plan-view.md; sed '/^## Plan review
+history$/,$d' "{PLAN_FILE_PATH}" > "$VIEW"` — the plan minus its `## Plan review history` appendix (history,
+not spec). Regenerate before each round so edits show; remove it when the loop exits. Every reviewer prompt —
+round 1, resumes, adversarial — hands `{PLAN_VIEW_PATH}`, never `{PLAN_FILE_PATH}`.
+
 ### Round 1 — reviewer reviews everything (fresh session)
 
 ```
-Read the plan at {PLAN_FILE_PATH}. The plan is the spec — the implementation must match it. Read {CONTEXT_DOCS}
+Read the plan at {PLAN_VIEW_PATH}. The plan is the spec — the implementation must match it. Read {CONTEXT_DOCS}
 (e.g. CLAUDE.md/AGENTS.md and the repo's testing doc) for project context.
 
 Read and review ALL of these plan-related files in their entirety: {PLAN_FILE_LIST}.
@@ -81,7 +89,7 @@ green before the next round. **Land it, don't gold-plate** — fix what the plan
 ### Round 2+ — resume the SAME reviewer
 
 ```
-Changes were made to address previous findings. Re-read the plan at {PLAN_FILE_PATH} and re-examine ALL the
+Changes were made to address previous findings. Re-read the plan at {PLAN_VIEW_PATH} (regenerated) and re-examine ALL the
 code and changes — NOT just the delta. Verify previous fixes landed, look for new issues and regressions, and
 confirm unit + integration tests pass. Do NOT change anything. Output remaining findings, or say
 'No issues found' if clean.
@@ -110,7 +118,7 @@ Different framing — "try to break this." Resume the same reviewer (or a fresh 
 
 ```
 You are a hostile security researcher and pedantic reviewer. The code passed multiple review cycles and was
-reported clean. Find what was MISSED. Read the plan at {PLAN_FILE_PATH} and ALL plan files: {PLAN_FILE_LIST}.
+reported clean. Find what was MISSED. Read the plan at {PLAN_VIEW_PATH} and ALL plan files: {PLAN_FILE_LIST}.
 Hunt: race conditions, crashing edge cases, security holes, data-corruption paths, auth bypass, API abuse,
 async bugs, state desync — and any plan step silently dropped or only partially implemented. Do NOT change
 anything. Output a numbered list of attack vectors with severity (Critical/High/Medium/Low).

@@ -144,7 +144,7 @@ After reporting the role/taste findings, ask: **"Ready for the final cross-model
 Run `references/plan-review-loop.md` (**full mode**): the opposite-model reviewer reviews the **plan document**
 against the current codebase and prior phases; you edit the plan in place; resume the reviewer until clean; then
 the adversarial "try to break this plan" pass. **This reviews the plan, not code — no test run, no doc sync.**
-Uses a distinct `-plan-review-log.md` (see `references/plan-selection.md`). `review-only` mode *is* just this
+Logs each cycle to the plan's own `## Plan review history` appendix (see `references/plan-review-loop.md`; the old separate `-plan-review-log.md` file is legacy). `review-only` mode *is* just this
 step. **Report the review summary** (cycles, biggest finding categories, anything left for the user).
 
 ## 4. Capture a cross-cutting invariant — only if one was genuinely decided

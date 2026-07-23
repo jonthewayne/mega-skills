@@ -70,8 +70,9 @@ converges. **Auto mode runs this with no user input** (see below).
 ### 5. Build
 Run the build with the `builder` role **via the host-adapter invocation decision** (`host-adapter.md`) —
 unattended, so a builder whose model/effort differs from the session (even same-CLI) **spawns at the requested
-setting**. Then `references/stack-detect.md` + `references/plan-freshness.md` + the implementation, tests
-alongside, in the worktree. (The `light` path enters here directly, using the task text as the spec.) A `light`
+setting**. The builder handoff states: a plan's `## Plan review history` appendix is history, not requirements —
+build from the sections above it. Then `references/stack-detect.md` + `references/plan-freshness.md` + the
+implementation, tests alongside, in the worktree. (The `light` path enters here directly, using the task text as the spec.) A `light`
 task that trips a promotion threshold mid-build **upgrades to full** (`task-sizing.md`).
 
 ### 6. Code-review loop  *(always runs)*

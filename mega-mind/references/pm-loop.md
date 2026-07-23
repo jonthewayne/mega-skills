@@ -235,7 +235,8 @@ waits for the user at its own keyboard; it doesn't spin. That whole headless fai
 
 A worker — or a model it delegates to (a Codex `builder` invoked from a Claude worker, and vice versa) — can hit
 a **usage / rate limit** mid-run. The tail shows a limit/quota/`429` error, usually with a **reset time**
-("resets at 1:56 AM" / "try again in ~3.5h"). This is **not** a stall (don't nudge) and **not** a decision blocker
+("resets at 1:56 AM" / "try again in ~3.5h"). (Limit exhaustion is partly a *spend* problem, not only a waiting
+problem — the worker skills' `roles.md` §4a documents per-role cost tiering.) This is **not** a stall (don't nudge) and **not** a decision blocker
 (don't escalate) — it's a **timed wait**. Handle it so the user never hand-types "keep going" after a limit again:
 
 1. **Detect + attribute — never on a bare `429`.** Only cooling-off when the limit is **attributable to a model

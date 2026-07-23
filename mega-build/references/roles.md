@@ -64,6 +64,26 @@ preflight, don't guess.** (A persistent per-project config file is a later addit
 - Reviewers are the natural **token-saving knob** — dial `code-reviewer` down (e.g. to a smaller model or lower
   effort) when you want a cheaper independent pass.
 
+### 4a. Cost tiering (opt-in posture — §4's defaults are unchanged)
+
+Nothing in this section changes a default; it documents where model strength buys the most. Note the two default
+semantics above: **writer roles inherit the host's default** model/effort, while **reviewers (and partially-
+specified explicit roles) resolve latest + high** — tiering advice has to be read against both.
+
+- **Judgment roles earn the frontier.** `planner`, `plan-reviewer`, and `code-reviewer` are where a stronger
+  model changes outcomes — decisions, catches, taste. Keep them strong.
+- **The executor usually doesn't.** `builder` is the highest-token-volume role and executes a frozen spec; a
+  capable mid-tier model implements a good plan nearly as well at a fraction of the spend. Downgrade the
+  builder *first*.
+- **Two named postures for the reviewer knob** (both legitimate — pick consciously): *recommended* — keep the
+  reviewer strong and downgrade the builder first; *budget* — the existing dial-the-reviewer-down knob above,
+  accepting a weaker independent pass.
+- Worked examples (the normal grammar/NL front-end): `mega-build "builder=claude/claude-sonnet-5"` · "plan with
+  Fable, build with Sonnet" · `mega-auto "<issue>" builder=codex/gpt-5.5-mini plan-reviewer=claude/claude-opus-4-8`.
+
+(Usage-limit exhaustion is partly a *spend* problem, not only a waiting problem — a tiered builder stretches the
+same subscription over more runs.)
+
 Resolved roles are **printed once at preflight** (e.g. `planner: claude claude-fable-5/high · plan-reviewer:
 codex gpt-5.5/high · builder: codex gpt-5.5/high · code-reviewer: claude claude-opus-4-8/high`) so every run is
 auditable.

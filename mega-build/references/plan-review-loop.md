@@ -42,7 +42,7 @@ Sibling of `convergence-loop.md` — same engine (opposite-model reviewer, resum
 Spawn/resume the reviewer via `host-adapter.md`. **Round-1 prompt (full mode):**
 
 ```
-Read the plan at {PLAN_FILE_PATH}. Also read: {PARENT_PLAN}, {PRIOR_PHASE_PLANS+LOGS}, CLAUDE.md/AGENTS.md.
+Read the plan at {PLAN_VIEW_PATH}. Also read: {PARENT_PLAN}, {PRIOR_PHASE_PLANS+LOGS}, CLAUDE.md/AGENTS.md.
 Then read the current state of these plan-referenced files to verify factual claims: {PLAN_REFERENCED_FILES}.
 Review the PLAN DOCUMENT ITSELF — not an implementation. Find every problem that would cause trouble during
 implementation or make the plan hard to trust. Check:
@@ -69,7 +69,7 @@ Do NOT edit the plan or propose code changes. Output numbered findings: section,
 ```
 This plan was written against baseline {BASELINE_SHA} and already reviewed once. Since then these
 plan-relevant files changed: {DRIFT_DIFF}. The plan was just edited to absorb that drift; here is its edit
-diff: {PLAN_EDIT_DIFF}. Read the updated plan at {PLAN_FILE_PATH} and the CURRENT state of {DRIFT_FILES}.
+diff: {PLAN_EDIT_DIFF}. Read the updated plan at {PLAN_VIEW_PATH} and the CURRENT state of {DRIFT_FILES}.
 Verify the UPDATE: (a) every plan claim still matches the code now, (b) the update actually covers the drift —
 no step is now wrong/redundant/conflicting/newly-missing, (c) the edit introduced no gap, contradiction, or
 scope creep beyond what the drift required, (d) acceptance criteria and the Testing plan are still coherent.
@@ -84,7 +84,7 @@ and flag them in the summary (this loop owns mechanical correctness; the user ow
 **Resume the SAME reviewer** each subsequent round:
 
 ```
-The plan was edited to address previous findings. Re-read the plan and re-verify against the current code —
+The plan was edited to address previous findings. Re-read the plan at {PLAN_VIEW_PATH} (regenerated) and re-verify against the current code —
 NOT just the changed sections. Confirm prior fixes landed, look for new issues or contradictions introduced by
 the edits. Do NOT change anything. Output remaining findings, or say 'No issues found' if clean.
 ```
@@ -101,7 +101,28 @@ written; run it only if the drift was large.)*
 
 ## Logging (write progressively)
 
-Log every cycle to the review log — **full mode** uses a distinct `-plan-review-log.md` (a plan may have both a
-review log and an execution `-log.md`); **delta mode** appends a `### Plan refresh` block to the execution
-`-log.md` (see `plan-freshness.md`). Each entry: findings table (section · problem · category · resolution) +
-the edits made. Never batch — log after each cycle.
+Log every cycle. **Full mode** (review-only counts as full) appends to a `## Plan review history` appendix —
+the plan's **last section**, under a `---` rule; create it (rule + heading + the italic line *"(Appended, never
+rewritten.)"*) if absent. Per cycle append: `### Cycle N — full review, <date> (<reviewer cli/model>)`, then the
+findings table (section · problem · MUST/SHOULD/WON'T · resolution), then a one-line summary of the edits made.
+**Append-only:** prior cycles are byte-preserved; numbering continues across runs (`max(N)+1`, scanning the
+existing appendix). No separate review-log file is created — the old
+separate-file suffix survives only as a picker exclusion for legacy plans (see `plan-selection.md`). **Delta mode** is unchanged: it appends a `### Plan refresh` block to
+the execution `-log.md` (see `plan-freshness.md`) and never touches the appendix. Never batch — log after each
+cycle.
+
+### The stripped view — reviewers never see the appendix
+
+The appendix would anchor every fresh read to prior findings and blunt the adversarial pass, so reviewers get a
+**mechanically stripped view**, not an "ignore it" instruction. Before *each* reviewer round, regenerate
+`{PLAN_VIEW_PATH}`:
+
+```bash
+VIEW=$(git rev-parse --git-dir)/mega-plan-view.md
+sed '/^## Plan review history$/,$d' "{PLAN_FILE_PATH}" > "$VIEW"
+```
+
+Hand reviewer prompts **`{PLAN_VIEW_PATH}`** (this file); all fix edits land in the real `{PLAN_FILE_PATH}` —
+the two are never conflated. `.git/` placement is deliberate: readable to a sandboxed read-only reviewer,
+per-worktree (parallel runs can't collide), uncommittable. Remove the view when the loop exits. *(It is written
+by the host — a sandboxed writer could not write `.git/`, which is why the decision ledger lives elsewhere.)*

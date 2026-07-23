@@ -108,7 +108,8 @@ deliberate step after merge** (`worktree.md` §7c) — never automatic.
     dev-only creds, not network-off. Not `yolo`.
 
 Do gap analysis first (what's already implemented / partial / not started — verify by reading code, don't
-assume). Stick to the plan; adjust implementation details freely, but don't silently drop plan steps or change
+assume). A plan's `## Plan review history` appendix is history, not requirements — build from the sections above
+it. Stick to the plan; adjust implementation details freely, but don't silently drop plan steps or change
 architecture/data-model/services without asking. **Write unit + integration tests alongside the code** (per the
 repo's testing doc — *test-with*, not mandatory TDD) and **run the suite at checkpoints, green before review.**
 No watcher; no separate later "test phase." Log the gap analysis + implementation.
