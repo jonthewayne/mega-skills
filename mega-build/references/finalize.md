@@ -3,12 +3,22 @@
 The gates that run **after** the convergence loop converges clean, shared by `mega-build` and `mega-review`.
 Order matters: full e2e → honesty → doc-currency (once) → commit.
 
-## Gate 1 — Full e2e dogfood + screenshot reel (host-native in-Chrome)
+## Gate 1 — Full e2e dogfood + screenshot reel (host browser OR headless browser)
 
-On reviewed-clean code, the **starting (host) agent** drives the full end-to-end user flow in its host-native
-browser — **Claude-in-Chrome when Claude drives, Codex-in-Chrome when Codex drives** (the repo's canonical
-agent-browser E2E method). This is the comprehensive pass (the earlier smoke check wasn't). It catches the
-architectural bugs unit/integration miss.
+On reviewed-clean code, the **starting (host) agent** drives the full end-to-end user flow in a real browser.
+**Two first-class drivers — pick by availability, not preference-order shame:**
+- **Host-native in-Chrome** — **Claude-in-Chrome when Claude drives, Codex-in-Chrome when Codex drives** —
+  when the extension is connected. Best when a logged-in human session already exists.
+- **Headless browser automation** — the **`agent-browser` CLI**, **gstack's `browse` CLI**
+  (`~/.claude/skills/gstack/browse/dist/browse`: `goto`/`snapshot -i`/`click @ref`/`screenshot`/
+  `prettyscreenshot`/`responsive`), **or Playwright** — when in-Chrome isn't available (headless session, or a
+  host whose in-Chrome apps can't run, e.g. an Intel Mac). Headless produces the **same ordered screenshot
+  reel** and can additionally record **video** (Playwright `recordVideo` / a `VIDEO_RECORDING=1`-style wrapper
+  → `.webm` of the whole run — attach it beside the reel when the flow is animation/timing-sensitive).
+
+Headless is **NOT a downgrade** and does **not** excuse the image reel — if in-Chrome is missing, you install/
+use a headless browser and capture the same evidence. This is the comprehensive pass (the earlier smoke check
+wasn't). It catches the architectural bugs unit/integration miss.
 
 ### Dogfooding is MANDATORY — attempt the full setup before ever reporting it undone
 
@@ -58,10 +68,12 @@ start the dev server? (b) open the app in the browser and check the actual auth 
 flows, try to stand up a tunnel? If any answer is "no" and you don't have a named blocker, **go do it now.**
 
 - **Capture evidence — BOTH an image reel AND non-image proof:**
-  - **Screenshots via the in-Chrome tool ONLY** (Claude-in-Chrome / Codex-in-Chrome) — **never `computer-use` /
-    desktop screen capture.** The desktop tool needs a one-time `request_access` approval dialog that **silently
-    fails on remote / phone / headless / unattended sessions** (the user may be steering from their phone — the
-    whole `mega-mind` premise). Save an ordered reel (`s01-…`, `s02-…`) to the e2e folder
+  - **Screenshots via a browser tool ONLY** — the in-Chrome tool (Claude-in-Chrome / Codex-in-Chrome) when
+    connected, **else a headless browser** (`agent-browser` / gstack `browse` / Playwright) — **never
+    `computer-use` / desktop screen capture.** The desktop tool needs a one-time `request_access` approval
+    dialog that **silently fails on remote / phone / headless / unattended sessions** (the user may be steering
+    from their phone — the whole `mega-mind` premise). Headless captures count fully — same reel, plus optional
+    **video** (`.webm`) for animation/timing-sensitive flows. Save an ordered reel (`s01-…`, `s02-…`) to the e2e folder
     **`docs/e2e/<plan-slug>/`** (path configurable); capture the failing state too; keep it to the **flows that
     matter** (a handful of frames, not every click). The reel is committed **at Gate 4 per the `auto` flag** —
     default runs leave it written-but-uncommitted like the rest of the diff — so report its path **and** whether it
@@ -82,18 +94,19 @@ flows, try to stand up a tunnel? If any answer is "no" and you don't have a name
     - **Config knob:** `e2e_screenshots: guard-sensitive` (default) `| all-private | commit-all`, plus the folder
       path. **`commit-all` is an explicitly-unsafe override** — it bypasses the guard and can commit real user
       data; only use it on an app with genuinely no sensitive data, and say so.
-  - **Non-image evidence is first-class, not a consolation.** For **headless / security / API-level** flows,
+  - **Non-image evidence is first-class, not a consolation.** For **security / API-level** flows,
     deterministic proof — **network traces, server logs, scripted in-page fetches** showing the exact behavior
     pass *and* fail — is *equal or stronger* than a screenshot. Capture it explicitly as evidence.
   - **Do both.** Non-image proof where it's stronger, **and** a screenshot of anything a human would see/click.
     Non-image evidence is **not** a license to skip driving the UI — don't let "I have logs" become the new
-    "needs your environment."
+    "needs your environment." With headless browsers available, "no in-Chrome extension" is **never** a reason
+    to go image-less: `npx playwright screenshot` alone can produce a reel.
 - By the end, **all three test types are green**: unit + integration (from the loop) + e2e (here).
 - **Security escalation:** if the work touches auth / payments / migrations / secrets, run a dedicated security
   pass (`ce-security-sentinel`) on top of the generic review.
 
-The host agent drives in-Chrome directly — never a self-fixing autonomous harness. Any code changed while
-fixing an e2e bug **re-enters the convergence loop** before sign-off.
+The host agent drives the browser directly (in-Chrome or headless) — never a self-fixing autonomous harness.
+Any code changed while fixing an e2e bug **re-enters the convergence loop** before sign-off.
 
 ## Gate 2 — Honesty gate (two-stage loop — not terminal)
 

@@ -85,26 +85,36 @@ once (`/config`), OR type `/remote-control` in this session if you want it reach
 ChatGPT-mobile link if connected. A skill **cannot self-issue `/remote-control`** (interactive command), so this
 is verify-and-recommend only — never claim to have enabled it.
 
-## 7. In-Chrome browser tool — verify connected (the e2e evidence path)
+## 7. Browser evidence path — verify one is available (in-Chrome OR headless)
 
-The e2e dogfood gate (`finalize.md` Gate 1) captures screenshots **only** through the host's in-Chrome
-extension — **never** desktop screen capture (`computer-use`), whose one-time `request_access` dialog silently
-fails on remote/phone/headless sessions (a real failure mode seen on a remote session). So verify the in-Chrome
-tool is actually connected up front:
+The e2e dogfood gate (`finalize.md` Gate 1) captures screenshots **only** through a browser tool — **never**
+desktop screen capture (`computer-use`), whose one-time `request_access` dialog silently fails on
+remote/phone/headless sessions (a real failure mode seen on a remote session). Two first-class paths — detect
+which one this host has, in order:
 
-- **Claude-host:** the **Claude in Chrome** extension must be installed and connected (its tools appear, e.g.
-  `list_connected_browsers` shows a browser). Install/connect:
-  [Claude in Chrome — setup docs](https://code.claude.com/docs/en/chrome) ·
-  [Chrome Web Store (Anthropic)](https://chromewebstore.google.com/publisher/anthropic/u308d63ea0533efcf7ba778ad42da7390)
-- **Codex-host:** the **Codex** Chrome extension must be installed and connected:
-  [Chrome Web Store — Codex](https://chromewebstore.google.com/detail/codex/hehggadaopoacecdllhhajmbjkdcmajg) ·
-  [Codex Chrome extension docs](https://developers.openai.com/codex/app/chrome-extension)
-  *(Not available in EU/UK; Chromium-based non-Chrome browsers unsupported at launch.)*
+1. **Host in-Chrome extension** (preferred when connected — reuses the human's logged-in session):
+   - **Claude-host:** the **Claude in Chrome** extension, connected (its tools appear, e.g.
+     `list_connected_browsers` shows a browser). Install/connect:
+     [Claude in Chrome — setup docs](https://code.claude.com/docs/en/chrome) ·
+     [Chrome Web Store (Anthropic)](https://chromewebstore.google.com/publisher/anthropic/u308d63ea0533efcf7ba778ad42da7390)
+   - **Codex-host:** the **Codex** Chrome extension, connected:
+     [Chrome Web Store — Codex](https://chromewebstore.google.com/detail/codex/hehggadaopoacecdllhhajmbjkdcmajg) ·
+     [Codex Chrome extension docs](https://developers.openai.com/codex/app/chrome-extension)
+     *(Not available in EU/UK; non-Chrome Chromium browsers unsupported at launch. The extensions' host apps
+     are Apple-Silicon-only — an **Intel host can never have this path**; go straight to 2.)*
+2. **Headless browser automation** (fully first-class — same reel, plus optional **video**):
+   - **gstack `browse` CLI** if present (`~/.claude/skills/gstack/browse/dist/browse` — check it's built):
+     `goto` / `snapshot -i` / `click @ref` / `screenshot` / `prettyscreenshot` / `responsive`.
+   - **`agent-browser` CLI** if on PATH (the GoodLocal-style e2e pattern: scripted sections, ordered
+     screenshot reels, `VIDEO_RECORDING=1` → `.webm` of the run).
+   - **Playwright** (`npx playwright screenshot <url> <file>`, or a script with `recordVideo` for clips) —
+     always installable, works headless on any arch.
 
-If the in-Chrome tool isn't connected → **surface it now** with the matching link (don't wait until Gate 1 to
-discover screenshots can't be taken). The run can still proceed — non-image evidence (network traces, server
-logs, scripted in-page fetches) is first-class (`finalize.md`) — but anything a human would click should have a
-screenshot, so connect the extension before the e2e gate if you can.
+Verify the chosen path actually works up front (a probe screenshot of `about:blank` or the app's login page).
+If **neither** path can be made to work → **surface it now** with the matching install link/command (don't
+wait until Gate 1 to discover screenshots can't be taken). Only then does the run proceed on non-image
+evidence alone (network traces, server logs, scripted in-page fetches — `finalize.md`), and that state must be
+called out in the report — with headless browsers installable via `npx`, this should be genuinely rare.
 
 ## 8. Auto-compaction — verify ON (so a long run self-survives, not "prompt too long")
 

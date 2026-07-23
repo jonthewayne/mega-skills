@@ -117,7 +117,8 @@ No watcher; no separate later "test phase." Log the gap analysis + implementatio
 
 ## 1b. Quick smoke dogfood (cheap, before the expensive review)
 
-Open the app in the **host-native browser** (Claude-in-Chrome / Codex-in-Chrome; start the dev server if down)
+Open the app in a real browser — **host-native in-Chrome** (Claude-in-Chrome / Codex-in-Chrome) or, when
+unavailable, a **headless browser** (`agent-browser` / gstack `browse` / Playwright); start the dev server if down —
 and walk the **core happy path** — just enough to confirm the build isn't fundamentally broken. This kills
 "doesn't even work" before spending a full cross-model review. *Not* the full reel — that's step 3.
 **Actually start the server and drive the browser** — the mandatory-attempt rule from `references/finalize.md`
