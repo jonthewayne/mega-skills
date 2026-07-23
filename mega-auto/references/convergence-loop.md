@@ -101,16 +101,55 @@ reviewer getting lazy. Resuming (vs. a fresh session) keeps context and intent, 
 ### Exit condition
 
 - Exit when **no IN-SCOPE MUST + SHOULD findings remain** (reviewer says "No issues found" on the in-scope set),
-  then proceed to the adversarial pass.
+  then proceed to the decision audit (then the adversarial pass).
 - **Out-of-scope / different-repo / product-decision findings do NOT block the loop or force more rounds** —
   record each as WON'T-FIX (with the reason) and **surface them all to the user** at the end as a punch-list.
   (A real run often legitimately ends "fixed the in-scope bugs; here are N deferred findings," not zero findings.)
 - **The loop never exits with red or untested code** — green unit + integration is part of "clean."
 - In-scope findings remain → fix → resume reviewer.
-- **At 5 passes, STOP and ask the user** — you're likely oscillating or hitting a real design gap. Don't grind.
+- **At 5 passes, STOP and ask the user** (interactive; an **unattended** run — `mega-auto` — **parks** per its escalation contract instead of prompting) — you're likely oscillating or hitting a real design gap. Don't grind.
 
 *(Optional, Claude-side: on round 1 you may also run `ce-code-review` in parallel for extra persona coverage.
 Subsequent rounds are the resumed reviewer alone.)*
+
+## Decision audit (the loop's final phase — runs once the exit condition is met, before the adversarial pass)
+
+*(Progressive production feeds this phase: whoever writes code — the initial build **or a fix during this
+loop** — appends a ledger entry the moment a spec-silent choice is made; the audit consolidates, it doesn't
+reconstruct from memory.)*
+
+The loop verified the code matches the plan; this phase audits **the judgment calls made where the plan was
+silent** — the decisions a diff never announces. Two halves, same resumed reviewer, **no new budget**:
+
+1. **Self-report** — the decision entries the builder appended to the run's **decision ledger** (resolved at run
+   start — see `plan-selection.md`; plan run → the `-log.md` run section, planless/slice → untracked
+   `.mega/decisions.md`). Framed on observables: deviations from the plan, spec-silent behavior, new
+   constants/limits/defaults/schemas/permissions/dependencies/conventions — never "how confident are you."
+   An empty list is written as an explicit `none`, not omitted.
+   *Review-only runs* (`mega-review`, `mega-build review-only`): skip the self-report for pre-existing code —
+   the fixer didn't make those decisions and must not fabricate them — but decisions made in the run's **own
+   fixes** are still self-reported.
+2. **Inverse question (the load-bearing half)** — resume the reviewer: *"Which material decisions did this
+   change make that are NOT in that list? Reconstruct from the plan, the diff, and the code — spec-silent
+   choices, new defaults/limits, conventions picked where two existed."* The self-report is an input that
+   narrows the search, never evidence on its own.
+
+**Consolidation:** the audit phase assigns each surviving decision a short stable ID (`D1, D2, …`) in the ledger;
+later updates (resolved / superseded / withdrawn) edit that entry in place. When an orchestrator merges slice
+ledgers it prefixes IDs with the slice repo (`api:D1`); multi-plan reviews prefix with the plan slug.
+
+**Triage + rules:**
+- Findings are ordinary loop findings — MUST/SHOULD/WON'T. **Fix rounds re-enter the loop under its existing
+  ≤3/5 cap** (the audit resume itself doesn't count as a pass; if the loop converged exactly at cap, the
+  existing at-cap behavior applies — the audit never grants a sixth pass).
+- **Arbitration:** a reviewer-raised decision may not be closed WON'T FIX on "that wasn't a decision" — WON'T FIX
+  needs a stated reason *and* reviewer confirmation on the next resume.
+- A finding that is a genuine **product/security/irreversible** decision follows the run's escalation contract:
+  interactive → surface and ask; unattended (`mega-auto`) → **park**, never WON'T FIX.
+- **Solo mode** (reviewer is the same model as the writer): the audit still runs, and every surfaced output (PR
+  section, dev-log line, final summary) is marked `not independently cross-checked`.
+- **Post-audit code changes re-audit the delta:** if the adversarial pass (or any later phase) changes code, the
+  confirm-resume additionally re-asks the audit questions scoped to the new diff only.
 
 ## Adversarial pass (once, after the loop converges)
 

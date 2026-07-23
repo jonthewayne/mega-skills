@@ -134,7 +134,8 @@ doesn't just end it.
 
 Bring **every** related doc current to the final code (a Codex/reviewer doc-verify pass confirms nothing stale):
 
-- **Plan** — sync any implementation details that drifted; keep design/rationale. **Set `Status: Complete`
+- **Plan** — sync any implementation details that drifted; keep design/rationale; **refresh the plan's
+  `## What this changes` section to describe what actually shipped** (plain language, shape scaled to audience). **Set `Status: Complete`
   ONLY when this run genuinely finishes the plan's scope** — i.e. no in-scope findings remain deferred and the
   work isn't gated on something downstream (e.g. a deploy/prod-verification step). `mega-build` at sign-off
   normally completes the plan; **`mega-review` advances to `Complete` only if its work completes the plan** — a
@@ -155,7 +156,8 @@ Bring **every** related doc current to the final code (a Codex/reviewer doc-veri
 - **Running dev log (append a dated fragment — the ONLY per-run write).** Drop a per-run fragment
   `docs/dev-log.d/<YYYY-MM-DD>-<run-id>-<slug>.md` — the `<run-id>` (task id or run nonce) is **mandatory** so
   retries and same-day tasks never collide — holding a one-paragraph "what changed", the PR/plan link, and status
-  (`open` · `merged` · `blocked`). **A finalize writes only its own fragment; it does NOT regenerate or commit the
+  (`open` · `merged` · `blocked`), plus a one-line decisions count (`decisions: N (M unresolved)` from the run's
+  ledger). **A finalize writes only its own fragment; it does NOT regenerate or commit the
   shared rollup** — doing so would make parallel worktree runs collide on one file. The newest-first rollup view
   `docs/DEV-LOG.md` is (re)built by a **single aggregator** — post-merge, or on demand (a plain concat of
   fragments, newest on top) — never by each parallel run. Path is configurable (defaults `docs/dev-log.d/` +
@@ -172,6 +174,18 @@ Honors "commit/PR only when asked," with opt-in automation:
 - **Default (no `auto`):** stop with changes **uncommitted** for the user to review the diff.
 - **`auto`:** after green tests + honesty pass, **commit** with a clear message (no push, no PR).
 - **`auto pr` / `auto:pr`:** commit **and open a PR feature→`dev`** via `ce-commit-push-pr base:dev` (or `/ship`).
+  **Ask the PR skill to include a `## Decisions` section** (a body-section request — don't reimplement PR
+  composition): one line per surviving decision from the **final state of the current run's decision ledger** —
+  `**what was chosen** — wrong if <falsifier>. [resolved|unresolved]` — capped at ~5; on overflow link to the
+  `-log.md` rather than truncating silently (planless runs: include the full list inline; there is no log to
+  link). No decisions → the section says `none`. Solo-mode runs mark the section `not independently
+  cross-checked`. **Multi-plan runs** group the section per plan (slug-prefixed IDs), each from its **own** `-log.md`, and an
+  overflow link names that plan's log specifically. Worktree mode: slice decisions arrive via the orchestrator
+  (slice return contract, `worktree.md`) and ride the **home repo's** PR, slice-prefixed (`api:D1`). A planless run that opens **no** PR
+  prints the decision list in the final summary instead.
+- **Scratch-ledger lifecycle (planless/slice runs):** Gate 4 reads `.mega/decisions.md`, composes the section,
+  then **removes `.mega/` before committing**; assert like the `_private/` guard —
+  `git diff --cached --name-only | grep '^\.mega/'` must be empty.
 - **Precedence:** run flag > `.compound-engineering/config.local.yaml` setting > default (off).
 - **Branch safety:** you should already be on a feature branch from setup (see `plan-selection.md` → "Working
   branch"). As a final guard, **never commit onto a protected/default branch** (`main`/`master`/`dev`) — if

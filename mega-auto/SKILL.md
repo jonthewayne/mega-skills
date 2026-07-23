@@ -52,7 +52,11 @@ auto-compaction). Resolve all four roles (`planner`, `plan-reviewer`, `builder`,
 Run `references/task-sizing.md` → `not-ready` (park) | `light` | `full` (review is **never** skipped; only the
 planning ceremony scales; honor `size=`). Resolve which repo(s) the task touches — inferred from the task text (a
 `light` task is usually one repo). The **home repo** (where the plan/`-log.md`/work anchors) must be known before
-the worktree step; additional repos a `full` plan later reveals are added in stage two.
+the worktree step; additional repos a `full` plan later reveals are added in stage two. **Resolve the decision-ledger
+destination here** (`plan-selection.md` rule) — `full` → the plan's `-log.md` run section; `light`/no-plan →
+untracked `.mega/decisions.md` at the tree root — and **initialize it as soon as that destination exists**:
+the scratch file right after the worktree is created (step 2; in-place `no-worktree`: immediately), the log
+section when the plan's `-log.md` is created (step 3–4). Either way the ledger is live **before any build step**.
 
 ### 2. Worktree (default)
 Run `references/worktree.md` for the home repo — branch from `dev`, PR to `dev`, **never `main`**. For a `full`
@@ -71,13 +75,14 @@ converges. **Auto mode runs this with no user input** (see below).
 Run the build with the `builder` role **via the host-adapter invocation decision** (`host-adapter.md`) —
 unattended, so a builder whose model/effort differs from the session (even same-CLI) **spawns at the requested
 setting**. The builder handoff states: a plan's `## Plan review history` appendix is history, not requirements —
-build from the sections above it. Then `references/stack-detect.md` + `references/plan-freshness.md` + the
-implementation, tests alongside, in the worktree. (The `light` path enters here directly, using the task text as the spec.) A `light`
+build from the sections above it — and, host-native or spawned, **append each spec-silent judgment call to the
+run's decision ledger as it is made** (choice · alternative · falsifier; the audit consolidates at §6). Then `references/stack-detect.md` + `references/plan-freshness.md` + the
+implementation, tests alongside, in the worktree. (The `light` path enters here directly, using the task text as the spec; having no plan, its "What this changes" plain-language content goes straight into the PR body beside `## Decisions`.) A `light`
 task that trips a promotion threshold mid-build **upgrades to full** (`task-sizing.md`).
 
 ### 6. Code-review loop  *(always runs)*
-Run `references/convergence-loop.md` with the `code-reviewer` role until clean, then the adversarial pass. This is
-the non-negotiable gate on unattended code.
+Run `references/convergence-loop.md` with the `code-reviewer` role until clean, then the **decision audit**,
+then the adversarial pass. This is the non-negotiable gate on unattended code.
 
 ### 7. Finalize + PR + dev-log
 Run `references/finalize.md` gates (e2e per the gate policy, honesty, doc-currency incl. the **dev-log fragment**).

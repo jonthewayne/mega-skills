@@ -64,7 +64,8 @@ Create-time-only degrade to in-place; external (non-repo) plan path rejected; sa
 
 Run `references/convergence-loop.md` — plan-holistic, plan-compliance review via the independent reviewer,
 resume the same session each round, "re-examine everything not just the delta," MUST/SHOULD/WON'T, never exits
-with red/untested code, ≤3 typical / 5 max (at 5, stop + ask), then the adversarial pass. Establish a clean
+with red/untested code, ≤3 typical / 5 max (at 5, stop + ask), then the **decision audit** (reviewer-half for
+pre-existing code; own fixes self-reported), then the adversarial pass. Establish a clean
 baseline first (run the detected test + typecheck commands). Log every cycle.
 
 ## 2. Full e2e dogfood + screenshot reel

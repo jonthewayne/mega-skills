@@ -66,6 +66,16 @@ claude -p --model <model> [--effort <level>] --permission-mode acceptEdits "<aut
   non-empty** before carrying it forward — the Claude silent-empty case exits 0 with no file. Hard rule.
 - Keep the author prompt self-contained (it doesn't share your context): name the output path, the plan/task, and
   the exact deliverable.
+- **`builder`-role authoring only — two extra contract items** (they do NOT apply to a spawned `planner`, which
+  may fan out research and records plan-time assumptions in the plan itself):
+  - **Decision entries are a second required output.** The prompt names the run's **decision ledger path** (the
+    conductor resolved it at run start — `plan-selection.md`) and requires an entry per spec-silent judgment
+    call (choice · alternative · falsifier), or an explicit `none`; the verify step checks the ledger alongside
+    the code artifact — stdout is never the carrier. IDs are assigned later by the audit phase, not the builder.
+    (A review-only fixer reports only the decisions in its own fixes.)
+  - **The spawned builder is subordinate.** The prompt states: do the work order yourself and report back — do
+    not re-delegate the whole order. (Scoped to the work order: this does not bar `ce-work`'s unit
+    parallelization, which the pack itself relies on, nor read-only review subagents.)
 
 ## The reviewer is always a resumable HEADLESS session — never a one-shot in-session subagent
 

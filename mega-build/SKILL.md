@@ -109,7 +109,8 @@ deliberate step after merge** (`worktree.md` §7c) — never automatic.
 
 Do gap analysis first (what's already implemented / partial / not started — verify by reading code, don't
 assume). A plan's `## Plan review history` appendix is history, not requirements — build from the sections above
-it. Stick to the plan; adjust implementation details freely, but don't silently drop plan steps or change
+it. **While building, append each spec-silent judgment call to the run's decision ledger as it is made**
+(choice · alternative · falsifier — the ledger was resolved at 0b; the audit consolidates later). Stick to the plan; adjust implementation details freely, but don't silently drop plan steps or change
 architecture/data-model/services without asking. **Write unit + integration tests alongside the code** (per the
 repo's testing doc — *test-with*, not mandatory TDD) and **run the suite at checkpoints, green before review.**
 No watcher; no separate later "test phase." Log the gap analysis + implementation.
@@ -126,7 +127,8 @@ Gate 1 applies here too; don't skip the smoke check by assuming it's infeasible.
 
 Run `references/convergence-loop.md` — plan-holistic, plan-compliance review via the independent reviewer,
 resume the same session each round, "re-examine everything not just the delta," MUST/SHOULD/WON'T, the loop
-never exits with red/untested code, ≤3 typical / 5 max (at 5, stop + ask), then the adversarial pass. Log every
+never exits with red/untested code, ≤3 typical / 5 max (at 5, stop + ask), then the **decision audit**
+(spec-silent judgment calls → ledger → the PR's `## Decisions`), then the adversarial pass. Log every
 cycle.
 
 ## 3. Full e2e dogfood + screenshot reel

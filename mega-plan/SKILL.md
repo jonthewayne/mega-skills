@@ -99,6 +99,14 @@ If `ce-plan` didn't produce this section, add it. **Add it without disturbing `c
 (U-IDs + per-unit `Files:`)** — that structure is what `ce-work` reads to parallelize the build; the Testing-plan
 section is additive, never a replacement (see `references/plan-review-loop.md` → "Preserve the plan's structure").
 
+Ensure the plan also carries a short **"What this changes" section** — the change in plain language, written
+the way you'd explain it to whoever it affects. **Shape scales with audience:** user-visible work → a handful of
+capability lines (each a commitment that forces its edge cases: you can't claim "shows every valid next step"
+without deciding the empty case); internal work → one or two sentences for whoever maintains it. Sentence case,
+no fixed template, no uniform entry count, never a manufactured user benefit. Like the Testing-plan section it
+is **additive** — never disturb the Implementation Units (U-IDs + per-unit `Files:`). It is refreshed at
+doc-currency (finalize Gate 3) to describe what shipped; no separate file, never posted anywhere.
+
 **Lead with the decisions most likely to change.** Make sure the draft carries a short **"Decisions most likely
 to change"** digest **near the top** — the data-model changes, new type/interface contracts, and user-facing/UX
 flow choices — with the mechanical/refactoring detail below it. Those are the calls the user is most likely to

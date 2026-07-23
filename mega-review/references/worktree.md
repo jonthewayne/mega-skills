@@ -423,7 +423,7 @@ the log and double-writing the plan. Instead:
   explicit internal mode — `slice:<repo>`** (orchestrator-set, *not* a user-facing flag). It runs implement +
   tests + the cross-model review loop + e2e **for that repo's files only**, and **disables the plan-owning
   steps**: no plan `Status`, no shared `-log.md` write, no plan-level doc-currency, **no autonomous commit/PR
-  decision** (it returns a summary + its branch state; the orchestrator decides commit/PR). Its **cwd is
+  decision** (it returns a summary + its branch state **+ its decision-ledger entries** — the slice's untracked `.mega/decisions.md`, which the slice removes before teardown; the **orchestrator appends those entries, slice-prefixed (`api:D1`), to the home repo's `-log.md` ledger** so they ride the home PR; the orchestrator decides commit/PR). Its **cwd is
   `<worktree_path>`** (§3 constraint). Per-repo feature docs it may write land in its own worktree/PR; the shared
   plan artifacts it never touches.
 - **Default is sequential** — the orchestrator drives each slice in turn (simplest, no coordination hazard).

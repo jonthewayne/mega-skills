@@ -46,8 +46,8 @@ The guiding principle is **compose, don't rebuild:**
 
 | Skill | Role | One-liner |
 |-------|------|-----------|
-| **`mega-plan`** | idea → build-ready plan | `ce-plan` (research + questions) → **you read & shape the draft** → (on your go) gstack `/autoplan` → a cross-model plan-document review loop → capture any cross-cutting invariant → a final look-over. **Gated so it never rushes to review** before you're ready (a `fast` flag rolls through). Produces a plan with a concrete **Testing plan** (stack + unit + integration + e2e flows) and a git **baseline stamp**. |
-| **`mega-build`** | plan → prod-ready | build (host-native, tests written alongside) → smoke dogfood → **cross-model convergence loop** → full e2e dogfood with a screenshot reel → **honesty gate** → **doc-currency pass** → optional commit/PR. |
+| **`mega-plan`** | idea → build-ready plan | `ce-plan` (research + questions) → **you read & shape the draft** → (on your go) gstack `/autoplan` → a cross-model plan-document review loop → capture any cross-cutting invariant → a final look-over. **Gated so it never rushes to review** before you're ready (a `fast` flag rolls through). Produces a plan with a concrete **Testing plan** (stack + unit + integration + e2e flows), a plain-language **"What this changes"** section (shape scaled to audience), and a git **baseline stamp**. |
+| **`mega-build`** | plan → prod-ready | build (host-native, tests written alongside) → smoke dogfood → **cross-model convergence loop** (ending in a **decision audit** — the judgment calls made where the plan was silent, self-reported + reviewer-reconstructed, landing as a `## Decisions` list in the PR) → full e2e dogfood with a screenshot reel → **honesty gate** → **doc-currency pass** → optional commit/PR. |
 | **`mega-review`** | converge on already-coded work | `mega-build` minus the build step — the review→fix→verify→docs loop on code that already exists. (`mega-review` ≡ `mega-build review-only`.) |
 | **`mega-auto`** | one issue → PR, unattended | the whole lifecycle for a single task, hands-off: **size** it → (plan → cross-model plan-review, if it needs a plan) → build → cross-model code-review → **open a PR to `dev`** — in a git worktree by default. Auto mode never asks questions (assume-and-note reversible calls; **park** on a real decision or a non-converging plan). A scheduled loop can fan it over a task board. |
 | **`mega-mind`** | the PM supervisor | a per-project thread that *watches* your other interactive `mega-build`/`mega-review` sessions (reading their transcripts off disk), classifies each, and *nudges* one past a premature stop — escalating + notifying only on a real blocker. The *outer loop*, over interactive workers. |
@@ -117,7 +117,9 @@ The detailed procedures live in each skill's `references/` modules (see [Archite
 1b. Smoke dogfood    open the app in the host-native browser, walk the core happy path — cheap
                      "does it even work?" before the expensive review
 2.  Convergence loop cross-model CODE review vs the plan → fix → resume the SAME reviewer →
-                     "re-examine everything, not the delta" → ≤3 typical/5 max → adversarial pass.
+                     "re-examine everything, not the delta" → ≤3 typical/5 max → DECISION AUDIT
+                     (spec-silent judgment calls: builder self-report + the reviewer's inverse
+                     "what went unreported?"; survivors → the PR's ## Decisions) → adversarial pass.
                      Never exits with red/untested code.
 3.  E2E dogfood      full real flow in-Chrome on reviewed-clean code + a committed e2e reel in
                      docs/e2e/<plan-slug>/ (real-data/secret frames held to gitignored _private/);
@@ -129,7 +131,7 @@ The detailed procedures live in each skill's `references/` modules (see [Archite
 
 ### `mega-review` — converge on already-coded work
 
-`mega-build` minus steps 1 + 1b. Runs **0 → 0b → 0c → convergence loop → e2e → honesty → doc-currency → commit/PR** on code that already exists (one or more plans, or a `base:<branch>` diff). Exactly `mega-build review-only`.
+`mega-build` minus steps 1 + 1b. Runs **0 → 0b → 0c → convergence loop (incl. decision audit — reviewer-reconstructed; no fabricated self-report for code it didn't write) → e2e → honesty → doc-currency → commit/PR** on code that already exists (one or more plans, or a `base:<branch>` diff). Exactly `mega-build review-only`.
 
 ### `mega-auto` — one issue → PR, unattended
 
@@ -139,7 +141,7 @@ The detailed procedures live in each skill's `references/` modules (see [Archite
 2.  Size + readiness task-sizing.md → not-ready (park) | light | full. Review is NEVER skipped.
 3-4 Plan→plan-review [full only] planner drafts → cross-model plan-reviewer converges (NO user input)
 5.  Build            builder role, tests alongside; a light task that grows mid-build PROMOTES to full
-6.  Code-review loop [ALWAYS] cross-model convergence loop → clean → adversarial pass
+6.  Code-review loop [ALWAYS] cross-model convergence loop → clean → decision audit → adversarial pass
 7.  Finalize + PR    e2e (per gate policy) → honesty → doc-currency (incl. dev-log fragment) → PR → dev
 8.  Report / update  comment/label the source task; retain worktree unless clean success
 ```
@@ -425,7 +427,7 @@ the same thing.
 
 | Command | Say it naturally | What it does |
 |---------|------------------|--------------|
-| `/mega-build <plan>` | "build this plan" | Full build → smoke → cross-model review loop → e2e dogfood → honesty gate → doc-currency. Leaves changes **uncommitted**. |
+| `/mega-build <plan>` | "build this plan" | Full build → smoke → cross-model review loop (incl. decision audit) → e2e dogfood → honesty gate → doc-currency. Leaves changes **uncommitted**. |
 | `/mega-build` *(no plan)* | "build one of my plans" | Shows the numbered picker (unfinished on top). |
 | `/mega-build <plan> build with codex` | "build this using codex on high" | The `builder` becomes Codex; the code-reviewer flips to the opposite (Opus). Natural language, or `builder=codex/gpt-5.5/high`. |
 | `/mega-build <plan> auto` | "build this and commit it" | Commits on green (no push, no PR). |
@@ -438,7 +440,7 @@ the same thing.
 
 | Command | Say it naturally | What it does |
 |---------|------------------|--------------|
-| `/mega-review <plan>` | "review and finish this work" | Cross-model review loop → e2e → honesty → doc-currency on code that already exists. Uncommitted. |
+| `/mega-review <plan>` | "review and finish this work" | Cross-model review loop (incl. decision audit) → e2e → honesty → doc-currency on code that already exists. Uncommitted. |
 | `/mega-review <plan-a> <plan-b>` | "review these two plans together" | Reviews the **union** of multiple plans whose work lives on one branch. |
 | `/mega-review <plan> base:<branch>` | "review my branch against dev" | Scopes the review to a branch diff instead of the working tree. |
 | `/mega-review <plan> fixes with codex` | "review this, let codex do the fixes" | Codex applies the fixes; the reviewer flips to the opposite (Opus). |
@@ -600,6 +602,6 @@ This pack is the **conductor, not the orchestra** — it stands on work by peopl
 - **[OpenAI Codex](https://developers.openai.com/codex)** — the second, independent model that makes the cross-model convergence loop possible (and vice-versa when Codex is the host and Claude reviews).
 - **[Thariq](https://github.com/ThariqS) (@trq212, Anthropic)** — his field guide **["Finding Your Unknowns"](https://x.com/i/status/2073100352921215386)** (the map-vs-territory / known-&-unknown-unknowns framing) shaped the **"unknowns-first" additions** described below. Worth reading if the docs here resonate.
 
-**What Thariq's post changed here — honestly, what we already had vs. what we added because of it.** mega-skills was already strong on the *territory* side of his framing (verifying against reality): the cross-model review loop *is* an automated blind-spot pass, dogfooding surfaces unknown-unknowns in the code, and the `-log.md` deviation record mirrors his "implementation-notes." Where we were thin — the *map* side (clarifying the human's unknowns up front) — we added two cheap wins from the post: (1) `mega-plan` **leads the draft with the decisions most likely to change**; (2) `mega-plan` **opens with an unknowns/blind-spot pass** (architecture-first interview). (Full rationale in the design journal.)
+**What Thariq's post changed here — honestly, what we already had vs. what we added because of it.** mega-skills was already strong on the *territory* side of his framing (verifying against reality): the cross-model review loop *is* an automated blind-spot pass, dogfooding surfaces unknown-unknowns in the code, and the **decision ledger** (spec-silent judgment calls logged per run, audited by the opposite model, surfaced in the PR) is his "implementation-notes" made structural. Where we were thin — the *map* side (clarifying the human's unknowns up front) — we added two cheap wins from the post: (1) `mega-plan` **leads the draft with the decisions most likely to change**; (2) `mega-plan` **opens with an unknowns/blind-spot pass** (architecture-first interview). (Full rationale in the design journal.)
 
 The one genuinely novel piece we own is the **cross-model convergence loop + honesty gate + the outer-loop supervisor** — iterate-until-clean against a second model, refuse "done" without proof. Everything else, we conduct.

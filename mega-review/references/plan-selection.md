@@ -92,5 +92,13 @@ why, where the last run stopped), **resume — don't repeat**, and append a new 
 
 If no log exists, create one with a `# Execution Log: {plan title}` header and a `## Run 1` section.
 
+**Resolve the decision ledger here too** (the destination for spec-silent decision entries; consumed by the
+convergence loop's decision audit and Gate 4): a **plan run** uses the current run's section of this `-log.md`;
+a **planless run** (ad-hoc working tree) or a **worktree slice** uses untracked **`.mega/decisions.md`** at the
+worktree root — working-tree placement is deliberate (a spawned sandboxed builder can write it; `.git/` is
+read-only under `workspace-write`). The scratch ledger opens with a `run:` header (date + branch); **truncate it
+when starting a new run**, keep it on an explicit resume. It is read then **removed by Gate 4 before commit**
+(staged-path assertion mirrors the `_private/` guard); a worktree orchestrator removes it before teardown.
+
 **Write to the log progressively** — after each phase and each review cycle, not at the end. This is also the
 checkpoint that makes a rate-limited or interrupted run resumable (see `host-adapter.md` hard-failure handling).
