@@ -136,20 +136,17 @@ host-native browser on reviewed-clean code, saves an ordered e2e reel to the com
 test types green, and escalates security for auth/payments/migrations/secrets. Any code changed to fix an e2e
 bug **re-enters step 2** before sign-off.
 
-## 4. Honesty gate  → 5. Doc-currency (once)  → 6. Commit/PR  → 7. Quiz (opt-in)
+## 4. Honesty gate  → 5. Doc-currency (once)  → 6. Commit/PR
 
-Run Gates 2–5 of `references/finalize.md`:
+Run Gates 2–4 of `references/finalize.md`:
 - **Honesty gate** (two-stage; on any gap, fix → re-enter step 2 → pass the SAME reviewer the honesty exchange
   → re-ask; ≤3/5).
 - **Doc-currency pass** — MANDATORY, **once**, after honesty passes: plan (`Status: Complete`) + log + plan
   index + feature doc (update existing / create only if warranted) + touched ADR + test catalog + conditional
   "Prod deploy & verification" section; reviewer doc-verify loop (≤3) confirms nothing stale.
 - **Commit/PR** per the `auto` flag (default uncommitted; `auto` = commit; `auto pr` = commit + PR→`dev`).
-- **Comprehension quiz (Gate 5) — OPT-IN, interactive runs only:** after the final summary, *offer* a short quiz
-  so you understand what shipped (a diff shows the change, not how it threads through existing paths). Ask; never
-  impose; **skip entirely in a walk-away / `mega-mind` / headless run** (no one's there to take it).
 
-Write the final summary to the log and the conversation (then offer the quiz).
+Write the concise final summary to the log and the conversation.
 
 ## Guardrails
 
@@ -158,4 +155,5 @@ Write the final summary to the log and the conversation (then offer the quiz).
 - Tests are (almost) always possible — pick the level (unit/integration/e2e); a flagged gap is MUST FIX.
 - Do **not** commit/push unless `auto`/`auto pr` is set; PRs target `dev`, never `main`.
 - On hard failure / rate-limit, STOP and surface; the `-log.md` makes the run resumable.
+- **Long run? Compact at phase boundaries, not mid-task.** When context is getting heavy, compact right after a phase settles (plan approved, review loop converged, e2e green) — the round-by-round detail is already in the `-log.md`, so it's cheap to summarize away there; letting auto-compact fire mid-review-round is the expensive alternative.
 - Self-contained skill — all procedures live in its own `references/`; the cross-model loop is shared (copied) with `mega-review`, not a runtime dependency.

@@ -140,4 +140,5 @@ two never drift. mega-auto is fully usable **by hand** without any loop.
 - **Never self-grants permissions** — unattended safety comes from the host posture (Codex sandbox), not from
   widening perms.
 - On hard failure / rate-limit, STOP and surface; the `-log.md` makes the run resumable.
+- **Long run? Compact at phase boundaries, not mid-task.** When context is getting heavy, compact right after a phase settles (plan approved, review loop converged, e2e green) — the round-by-round detail is already in the `-log.md`, so it's cheap to summarize away there; letting auto-compact fire mid-review-round is the expensive alternative.
 - Self-contained — shares the exact `references/` modules as the other skills (copied + kept in sync).

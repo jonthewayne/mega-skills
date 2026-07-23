@@ -74,18 +74,16 @@ committed e2e reel to `docs/e2e/<plan-slug>/` (sensitive/real-data frames held t
 three test types green, security escalation where relevant. Any code changed to
 fix an e2e bug **re-enters step 1**.
 
-## 3. Honesty gate → 4. Doc-currency (once) → 5. Commit/PR → 6. Quiz (opt-in)
+## 3. Honesty gate → 4. Doc-currency (once) → 5. Commit/PR
 
-Run Gates 2–5 of `references/finalize.md`:
+Run Gates 2–4 of `references/finalize.md`:
 - **Honesty gate** (two-stage; on any gap, fix → re-enter step 1 → pass the SAME reviewer the honesty exchange
   → re-ask; ≤3/5).
 - **Doc-currency pass** — MANDATORY, once, after honesty passes (plan + `Status` + log + plan index + feature
   doc + touched ADR + test catalog + conditional prod-verification; reviewer doc-verify loop ≤3).
 - **Commit/PR** per the `auto` flag (default uncommitted; `auto` = commit; `auto pr` = commit + PR→`dev`).
-- **Comprehension quiz (Gate 5) — OPT-IN, interactive runs only:** offer a short quiz on what the review changed;
-  ask, never impose; skip in any walk-away/headless run.
 
-Write the final summary to the log and the conversation (then offer the quiz).
+Write the concise final summary to the log and the conversation.
 
 ## Guardrails
 
@@ -94,4 +92,5 @@ Write the final summary to the log and the conversation (then offer the quiz).
 - Subagents only for read-only review + truly-parallel work.
 - Do **not** commit/push unless `auto`/`auto pr`; PRs target `dev`, never `main`.
 - On hard failure / rate-limit, STOP and surface; the `-log.md` makes the run resumable.
+- **Long run? Compact at phase boundaries, not mid-task.** When context is getting heavy, compact right after a phase settles (review loop converged, e2e green) — the round-by-round detail is already in the `-log.md`, so it's cheap to summarize away there; letting auto-compact fire mid-review-round is the expensive alternative.
 - Self-contained skill — shares the exact `references/` modules as `mega-build` (copied + kept in sync); `mega-review` ≡ `mega-build review-only`.
