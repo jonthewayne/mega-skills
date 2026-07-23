@@ -103,7 +103,8 @@ which one this host has, in order:
      *(Not available in EU/UK; non-Chrome Chromium browsers unsupported at launch. The extensions' host apps
      are Apple-Silicon-only — an **Intel host can never have this path**; go straight to 2.)*
 2. **Headless browser automation** (fully first-class — same reel, plus optional **video**):
-   - **gstack `browse` CLI** if present (`~/.claude/skills/gstack/browse/dist/browse` — check it's built):
+   - **gstack `browse` CLI** if present (`~/.claude/skills/gstack/browse/dist/browse` — check it's built
+     **and runs on this CPU arch**: probe with `--version`; an arm64 build dies with "bad CPU type" on Intel):
      `goto` / `snapshot -i` / `click @ref` / `screenshot` / `prettyscreenshot` / `responsive`.
    - **`agent-browser` CLI** if on PATH (the GoodLocal-style e2e pattern: scripted sections, ordered
      screenshot reels, `VIDEO_RECORDING=1` → `.webm` of the run).
