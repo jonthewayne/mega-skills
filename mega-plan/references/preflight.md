@@ -3,6 +3,36 @@
 Every `mega-*` skill runs this first. **Surface and offer — never silently auto-install, never hard-fail.**
 The conductor still runs with whatever is present; it just tells the user what would make it stronger.
 
+## 0. Host-capabilities cache — read first, only probe what can change
+
+**Don't re-derive the machine every run.** Before any check below, read
+**`~/.config/mega-skills/preflight-cache.json`**. If it exists and matches this hostname, **trust it** and
+skip the corresponding probes per the stability tiers below. If it doesn't exist (first run on this host),
+run the full preflight and **write it** (create the dir). After any run, write back changes.
+
+```json
+{ "hostname": "mighteous", "arch": "x86_64", "updated": "2026-07-23",
+  "permanent": { "inChromePossible": false, "gstackBrowseRuns": false },
+  "semiStable": { "cePluginClaude": true, "cePluginCodex": true, "gstackSkills": true,
+                   "playwrightChromium": true, "autoCompaction": true },
+  "notes": "Intel: in-Chrome host apps can never run; gstack browse is an arm64 binary (bad CPU type). Browser evidence path = Playwright (chromium pre-pulled, probe-verified)." }
+```
+
+**Stability tiers:**
+- **`permanent`** — facts of the machine; **never re-probe** while the file exists: CPU arch,
+  whether in-Chrome is even *possible* (Apple-Silicon-only host apps → permanently false on Intel),
+  whether the gstack `browse` binary runs on this arch (§7).
+- **`semiStable`** — trust for **7 days** (by `updated`), then re-verify on the next run: CE plugin
+  (§3), gstack skills (§4), Playwright browser cache, auto-compaction (§8).
+- **Volatile — always live-check (they're cheap and can flip between runs):** which agent is driving
+  (§1/§2), in-Chrome *actually connected right now* (§7 — only if `inChromePossible`), subscription
+  auth (§5), notification readiness (§6), permission posture (§9).
+
+The `notes` field is for the next agent's benefit — one sentence of "what kind of machine is this and
+what did we conclude." A user saying "re-run preflight" / a `fresh` arg → ignore the cache, full probe,
+rewrite. If a semiStable probe *fails* where the cache said true (e.g. plugin uninstalled), fix/surface
+it and update the file — never silently trust a contradicted cache.
+
 ## 1. Detect the host (which agent is driving)
 
 The skill is host-agnostic. Determine the host once, up front:
