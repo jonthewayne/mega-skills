@@ -352,14 +352,15 @@ These skills *conduct* other tools, so they expect:
 - **[compound-engineering](https://github.com/EveryInc/compound-engineering-plugin)** — installed on your host (Claude plugin; Codex via marketplace + `bunx @every-env/compound-plugin --to codex`).
 - **[gstack](https://github.com/garrytan/gstack)** — for `/autoplan` (plan role-review) and `/ship`.
 - **[OpenAI Codex CLI](https://developers.openai.com/codex)** — for the cross-model reviewer when Claude is the driver (and vice versa). Optional but strongly recommended; without a second model the loop falls back to an independent same-model thread.
-- **A browser evidence path for the e2e dogfood gate** — the reel is captured **only** through a browser tool (never desktop screen capture, which needs an approval dialog that silently fails on remote/phone/headless sessions). Two first-class options:
-  - **The host's in-Chrome extension** (preferred when available — reuses your logged-in session). ⚠ The host apps are **Apple-Silicon-only** — on an Intel Mac this path does not exist. Install the one matching your driver:
+- **A browser evidence path for the e2e dogfood gate** — the reel is captured **only** through a browser tool (never desktop screen capture, which needs an approval dialog that silently fails on remote/phone/headless sessions). Driver order:
+  - **`agent-browser` CLI — the default** (`npm i -g agent-browser`): isolated headless Chromium (`playwright-core` bundled), works on any host incl. Intel/CI/containers; ordered reels + `.webm` video. Never touches your real browser.
+  - **The host desktop app's built-in browser** — backup, still isolated.
+  - **The in-Chrome extension** — **only** for flows needing your real authenticated session (SSO/OAuth/2FA); it drives your actual Chrome, so the skills won't default to it. ⚠ Host apps are **Apple-Silicon-only** — on an Intel Mac this path does not exist. Install the one matching your driver:
   - **[Claude in Chrome](https://code.claude.com/docs/en/chrome)** ([Chrome Web Store](https://chromewebstore.google.com/publisher/anthropic/u308d63ea0533efcf7ba778ad42da7390)) — when Claude drives.
   - **[Codex in Chrome](https://developers.openai.com/codex/app/chrome-extension)** ([Chrome Web Store](https://chromewebstore.google.com/detail/codex/hehggadaopoacecdllhhajmbjkdcmajg)) — when Codex drives. *(Not in EU/UK; non-Chrome Chromium browsers unsupported at launch.)*
-  - **A headless browser** — the `agent-browser` CLI, gstack's `browse` CLI, or Playwright (`npx playwright`). Fully first-class: same ordered screenshot reel, plus optional **video** (`.webm` — Playwright `recordVideo` / a `VIDEO_RECORDING=1` wrapper). This is the path on Intel hosts and headless sessions.
 - A **Claude** and/or **Codex/ChatGPT** subscription (not pay-per-use API keys).
 
-The skills' preflight checks for these (including which browser evidence path is actually available — in-Chrome connected, else a working headless browser), offers the install commands, and degrades gracefully if something's missing — it just tells you what would make it stronger.
+The skills' preflight checks for these (probing the browser driver order and caching per-host conclusions in `~/.config/mega-skills/preflight-cache.json`), offers the install commands, and degrades gracefully if something's missing — it just tells you what would make it stronger.
 
 ---
 
@@ -403,7 +404,7 @@ machine).** A headless worker has no one at the keyboard to approve actions; in 
 command/write/out-of-folder-read is auto-denied and it **stalls** (a real, costly zero-artifact incident). So it needs a non-interactive posture *before* launch:
 - **Claude = settings-based allow-rules** (whole posture in `.claude/settings.json`, no launch flags): `permissions.allow` for the build's command families + `mcp__Claude_in_Chrome__*`; `permissions.defaultMode: "acceptEdits"`; `permissions.additionalDirectories: ["~/.claude/skills"]`. **Or** an explicitly-authorized `--dangerously-skip-permissions` (the safety classifier may refuse an *agent-spawned* bypass — then either use a broad committed allow-list, or you launch it yourself). `/fewer-permission-prompts` seeds the list from past transcripts (may under-cover build *writes*).
 - **Codex = a sandbox level:** `-s workspace-write` — read/write in the repo, no prompts. No list needed.
-- **Headless worker e2e — solved via headless browsers.** Claude-in-Chrome drives a *visible* Chrome window a fully headless worker may not reach — but the e2e gate no longer depends on it: a headless browser (`agent-browser` / gstack `browse` / Playwright) captures the same reel (+ optional video) with no extension or desktop approval. Non-image evidence (network traces / server logs / scripted fetches) remains first-class alongside.
+- **Headless worker e2e — solved: agent-browser is the default.** The e2e gate no longer depends on a visible Chrome window at all — `agent-browser` (isolated headless Chromium, `playwright-core` bundled) captures the same reel (+ optional `.webm` video) with no extension or desktop approval, on any host. The user's in-Chrome is reserved for real-authenticated-session flows only. Non-image evidence (network traces / server logs / scripted fetches) remains first-class alongside.
 
 **The rule that never bends (both postures):** **the agent never grants or widens its own permissions** — authorization is always yours. The skill asks; it never self-unblocks (the classifier enforces this, and the permission-stall incident above was partly a worker *trying* to write itself an allow-list, correctly denied). That's a feature.
 

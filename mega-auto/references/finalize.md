@@ -3,22 +3,29 @@
 The gates that run **after** the convergence loop converges clean, shared by `mega-build` and `mega-review`.
 Order matters: full e2e → honesty → doc-currency (once) → commit.
 
-## Gate 1 — Full e2e dogfood + screenshot reel (host browser OR headless browser)
+## Gate 1 — Full e2e dogfood + screenshot reel (agent-browser by default)
 
 On reviewed-clean code, the **starting (host) agent** drives the full end-to-end user flow in a real browser.
-**Two first-class drivers — pick by availability, not preference-order shame:**
-- **Host-native in-Chrome** — **Claude-in-Chrome when Claude drives, Codex-in-Chrome when Codex drives** —
-  when the extension is connected. Best when a logged-in human session already exists.
-- **Headless browser automation** — the **`agent-browser` CLI**, **gstack's `browse` CLI**
-  (`~/.claude/skills/gstack/browse/dist/browse`: `goto`/`snapshot -i`/`click @ref`/`screenshot`/
-  `prettyscreenshot`/`responsive`), **or Playwright** — when in-Chrome isn't available (headless session, or a
-  host whose in-Chrome apps can't run, e.g. an Intel Mac). Headless produces the **same ordered screenshot
-  reel** and can additionally record **video** (Playwright `recordVideo` / a `VIDEO_RECORDING=1`-style wrapper
-  → `.webm` of the whole run — attach it beside the reel when the flow is animation/timing-sensitive).
+**Driver order — default to the isolated headless browser; the user's real browser is the LAST resort:**
+1. **`agent-browser` CLI (the default, everywhere).** Vercel Labs' agent CLI — isolated headless Chromium
+   (`playwright-core` is bundled inside it, so "Playwright" is not a separate tier), works identically on
+   Apple Silicon / Intel / SSH / CI / containers. Ordered screenshot reels plus **video**
+   (`recordVideo` / a `VIDEO_RECORDING=1`-style wrapper → `.webm` — attach it beside the reel when the flow
+   is animation/timing-sensitive). If it's not installed: `npm i -g agent-browser` (login shell on nvm
+   machines) — a missing install is a to-fix, not a reason to fall through.
+2. **The host desktop app's built-in browser** (where the host offers an embedded browser surface) — fine
+   as a backup; still doesn't touch the user's own Chrome.
+3. **The in-Chrome extension** (Claude-in-Chrome / Codex-in-Chrome — Apple-Silicon desktops only) —
+   **reserved for flows that genuinely need the human's real authenticated session** (third-party SSO/OAuth,
+   a logged-in payment sandbox, 2FA-gated services a cold profile can't pass). **Do NOT default to it: it
+   drives the user's actual browser** — tabs opening under their hands while they work. If a flow doesn't
+   need their live session, don't touch their browser.
 
-Headless is **NOT a downgrade** and does **not** excuse the image reel — if in-Chrome is missing, you install/
-use a headless browser and capture the same evidence. This is the comprehensive pass (the earlier smoke check
-wasn't). It catches the architectural bugs unit/integration miss.
+Prefer automating login *inside* agent-browser via test fixtures/OTP helpers (the GoodLocal pattern) over
+borrowing the human's session — a fresh profile that logs itself in is *stronger* e2e evidence than a
+pre-authenticated one. The isolated default does **not** excuse the image reel — same evidence, same bar.
+This is the comprehensive pass (the earlier smoke check wasn't). It catches the architectural bugs
+unit/integration miss.
 
 ### Dogfooding is MANDATORY — attempt the full setup before ever reporting it undone
 
@@ -36,10 +43,10 @@ surface and note that the plan lacked an e2e section (a doc-currency follow-up).
 1. **Start the app.** If the dev server isn't already up, start it (command from `stack-detect.md`, e.g.
    `npm run dev`) in the background and wait for it to answer on its port. Start both api + client if the flow
    needs both.
-2. **Use the browser you're already in.** Drive the app with the host's browser tool, **reusing the existing
-   logged-in session** (the user is typically already authenticated to the app and to any third-party
-   integrations, e.g. an OAuth/SSO provider or external API). Open the page and *look* — don't assume you're
-   logged out. Only authenticate if you actually observe a logged-out state.
+2. **Open the app in agent-browser** and *look* at the actual auth state. Log in via the app's own flow,
+   using test fixtures / OTP-capture helpers where the repo has them (the GoodLocal pattern) — the login is
+   part of the tested flow. **Only** switch to the in-Chrome extension (driver order above) when the flow
+   needs the human's real third-party session (SSO/OAuth/2FA) that a fresh profile can't establish.
 3. **Inbound callbacks / webhooks → stand up a tunnel.** For flows that need a public URL (webhook deliveries,
    OAuth redirects), start a tunnel to localhost (`cloudflared tunnel --url http://localhost:<port>`, or `ngrok`),
    register the **dev** webhook/redirect against the tunnel URL, drive a real delivery, then tear the tunnel +
@@ -68,8 +75,8 @@ start the dev server? (b) open the app in the browser and check the actual auth 
 flows, try to stand up a tunnel? If any answer is "no" and you don't have a named blocker, **go do it now.**
 
 - **Capture evidence — BOTH an image reel AND non-image proof:**
-  - **Screenshots via a browser tool ONLY** — the in-Chrome tool (Claude-in-Chrome / Codex-in-Chrome) when
-    connected, **else a headless browser** (`agent-browser` / gstack `browse` / Playwright) — **never
+  - **Screenshots via a browser tool ONLY** — `agent-browser` by default, the host's built-in browser as
+    backup, the in-Chrome tool only when the flow needed the human's real session — **never
     `computer-use` / desktop screen capture.** The desktop tool needs a one-time `request_access` approval
     dialog that **silently fails on remote / phone / headless / unattended sessions** (the user may be steering
     from their phone — the whole `mega-mind` premise). Headless captures count fully — same reel, plus optional
@@ -99,13 +106,13 @@ flows, try to stand up a tunnel? If any answer is "no" and you don't have a name
     pass *and* fail — is *equal or stronger* than a screenshot. Capture it explicitly as evidence.
   - **Do both.** Non-image proof where it's stronger, **and** a screenshot of anything a human would see/click.
     Non-image evidence is **not** a license to skip driving the UI — don't let "I have logs" become the new
-    "needs your environment." With headless browsers available, "no in-Chrome extension" is **never** a reason
-    to go image-less: `npx playwright screenshot` alone can produce a reel.
+    "needs your environment." With agent-browser installable anywhere, "no in-Chrome extension" is **never** a
+    reason to go image-less: `npm i -g agent-browser` + a probe screenshot gets you a reel on any host.
 - By the end, **all three test types are green**: unit + integration (from the loop) + e2e (here).
 - **Security escalation:** if the work touches auth / payments / migrations / secrets, run a dedicated security
   pass (`ce-security-sentinel`) on top of the generic review.
 
-The host agent drives the browser directly (in-Chrome or headless) — never a self-fixing autonomous harness.
+The host agent drives the browser directly (agent-browser by default) — never a self-fixing autonomous harness.
 Any code changed while fixing an e2e bug **re-enters the convergence loop** before sign-off.
 
 ## Gate 2 — Honesty gate (two-stage loop — not terminal)

@@ -70,8 +70,8 @@ baseline first (run the detected test + typecheck commands). Log every cycle.
 
 ## 2. Full e2e dogfood + screenshot reel
 
-Run Gate 1 of `references/finalize.md` — full browser flow (host in-Chrome, or headless browser where
-in-Chrome is unavailable) on reviewed-clean code, ordered
+Run Gate 1 of `references/finalize.md` — full browser flow (**agent-browser by default**; the user's
+in-Chrome only for real-session needs) on reviewed-clean code, ordered
 committed e2e reel to `docs/e2e/<plan-slug>/` (sensitive/real-data frames held to gitignored `_private/`), all
 three test types green, security escalation where relevant. Any code changed to
 fix an e2e bug **re-enters step 1**.

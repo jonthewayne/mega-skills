@@ -115,37 +115,36 @@ once (`/config`), OR type `/remote-control` in this session if you want it reach
 ChatGPT-mobile link if connected. A skill **cannot self-issue `/remote-control`** (interactive command), so this
 is verify-and-recommend only — never claim to have enabled it.
 
-## 7. Browser evidence path — verify one is available (in-Chrome OR headless)
+## 7. Browser evidence path — agent-browser is the default; the user's Chrome is the LAST resort
 
 The e2e dogfood gate (`finalize.md` Gate 1) captures screenshots **only** through a browser tool — **never**
 desktop screen capture (`computer-use`), whose one-time `request_access` dialog silently fails on
-remote/phone/headless sessions (a real failure mode seen on a remote session). Two first-class paths — detect
-which one this host has, in order:
+remote/phone/headless sessions. Probe in this order and record the result in the host-capabilities cache (§0):
 
-1. **Host in-Chrome extension** (preferred when connected — reuses the human's logged-in session):
-   - **Claude-host:** the **Claude in Chrome** extension, connected (its tools appear, e.g.
-     `list_connected_browsers` shows a browser). Install/connect:
-     [Claude in Chrome — setup docs](https://code.claude.com/docs/en/chrome) ·
-     [Chrome Web Store (Anthropic)](https://chromewebstore.google.com/publisher/anthropic/u308d63ea0533efcf7ba778ad42da7390)
-   - **Codex-host:** the **Codex** Chrome extension, connected:
-     [Chrome Web Store — Codex](https://chromewebstore.google.com/detail/codex/hehggadaopoacecdllhhajmbjkdcmajg) ·
-     [Codex Chrome extension docs](https://developers.openai.com/codex/app/chrome-extension)
-     *(Not available in EU/UK; non-Chrome Chromium browsers unsupported at launch. The extensions' host apps
-     are Apple-Silicon-only — an **Intel host can never have this path**; go straight to 2.)*
-2. **Headless browser automation** (fully first-class — same reel, plus optional **video**):
-   - **gstack `browse` CLI** if present (`~/.claude/skills/gstack/browse/dist/browse` — check it's built
-     **and runs on this CPU arch**: probe with `--version`; an arm64 build dies with "bad CPU type" on Intel):
-     `goto` / `snapshot -i` / `click @ref` / `screenshot` / `prettyscreenshot` / `responsive`.
-   - **`agent-browser` CLI** if on PATH (the GoodLocal-style e2e pattern: scripted sections, ordered
-     screenshot reels, `VIDEO_RECORDING=1` → `.webm` of the run).
-   - **Playwright** (`npx playwright screenshot <url> <file>`, or a script with `recordVideo` for clips) —
-     always installable, works headless on any arch.
+1. **`agent-browser` CLI — the default on every host** (Apple Silicon, Intel, SSH, CI, containers).
+   Vercel Labs' agent CLI; isolated headless Chromium with `playwright-core` bundled inside — so
+   "Playwright" is not a separate tier, and no extension or desktop app is involved. Probe:
+   `agent-browser open about:blank && agent-browser screenshot /tmp/probe.png && agent-browser close`.
+   **Not installed? Install it** (`npm i -g agent-browser`; login shell on nvm machines) — a missing
+   install is a to-fix, not a reason to fall through.
+2. **The host desktop app's built-in browser**, where the host offers an embedded browser surface —
+   acceptable backup; still isolated from the user's own Chrome.
+3. **The in-Chrome extension** (Claude-in-Chrome / Codex-in-Chrome) — **reserved for flows that need the
+   human's real authenticated session** (third-party SSO/OAuth, 2FA-gated services, a logged-in payment
+   sandbox). **Never default to it: it drives the user's ACTUAL browser** — tabs opening under their hands
+   while they work. Availability limits: host apps are **Apple-Silicon-only** (an Intel host can never have
+   this path — the cache's `inChromePossible:false` is permanent), extension must be installed + connected
+   (`list_connected_browsers` on a Claude host). Install links if the user asks for this path:
+   [Claude in Chrome](https://code.claude.com/docs/en/chrome) ·
+   [Codex Chrome extension](https://developers.openai.com/codex/app/chrome-extension) *(not in EU/UK)*.
 
-Verify the chosen path actually works up front (a probe screenshot of `about:blank` or the app's login page).
-If **neither** path can be made to work → **surface it now** with the matching install link/command (don't
-wait until Gate 1 to discover screenshots can't be taken). Only then does the run proceed on non-image
-evidence alone (network traces, server logs, scripted in-page fetches — `finalize.md`), and that state must be
-called out in the report — with headless browsers installable via `npx`, this should be genuinely rare.
+(gstack's `browse` CLI, if present *and* arch-compatible — probe `--version`; an arm64 build dies with
+"bad CPU type" on Intel — is a fine ad-hoc tool for scrapes/inspection, but agent-browser is the e2e
+evidence standard.)
+
+If step 1 fails **and** can't be installed, surface it now with the exact error — don't discover at Gate 1
+that no reel can be captured. Non-image-only evidence (network traces, server logs, scripted fetches) is a
+genuinely-rare last resort and must be called out in the report.
 
 ## 8. Auto-compaction — verify ON (so a long run self-survives, not "prompt too long")
 
