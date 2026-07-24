@@ -18,8 +18,11 @@ On reviewed-clean code, the **starting (host) agent** drives the full end-to-end
 3. **The in-Chrome extension** (Claude-in-Chrome / Codex-in-Chrome — Apple-Silicon desktops only) —
    **reserved for flows that genuinely need the human's real authenticated session** (third-party SSO/OAuth,
    a logged-in payment sandbox, 2FA-gated services a cold profile can't pass). **Do NOT default to it: it
-   drives the user's actual browser** — tabs opening under their hands while they work. If a flow doesn't
-   need their live session, don't touch their browser.
+   drives the user's actual browser** — tabs opening under their hands while they work. **The rule: don't
+   hijack the user's browser unless absolutely necessary — and don't be lazy about "necessary."** "Login is
+   annoying to automate" does not qualify: first attempt the session in agent-browser (fixtures, OTP helpers,
+   the app's own login form) and only switch after that **observably fails** on a genuine wall (third-party
+   2FA, bot-detection, SSO you can't script). Name the wall when you switch.
 
 Prefer automating login *inside* agent-browser via test fixtures/OTP helpers (the GoodLocal pattern) over
 borrowing the human's session — a fresh profile that logs itself in is *stronger* e2e evidence than a

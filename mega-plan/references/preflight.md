@@ -132,7 +132,8 @@ remote/phone/headless sessions. Probe in this order and record the result in the
 3. **The in-Chrome extension** (Claude-in-Chrome / Codex-in-Chrome) — **reserved for flows that need the
    human's real authenticated session** (third-party SSO/OAuth, 2FA-gated services, a logged-in payment
    sandbox). **Never default to it: it drives the user's ACTUAL browser** — tabs opening under their hands
-   while they work. Availability limits: host apps are **Apple-Silicon-only** (an Intel host can never have
+   while they work. Don't be lazy about "needs a real session": attempt login inside agent-browser first;
+   switch only after an observable wall (2FA / bot-detection / unscriptable SSO), and name it. Availability limits: host apps are **Apple-Silicon-only** (an Intel host can never have
    this path — the cache's `inChromePossible:false` is permanent), extension must be installed + connected
    (`list_connected_browsers` on a Claude host). Install links if the user asks for this path:
    [Claude in Chrome](https://code.claude.com/docs/en/chrome) ·
