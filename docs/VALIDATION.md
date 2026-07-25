@@ -19,8 +19,9 @@ plumbing (Phase 1) works under Codex, everything downstream is high-confidence.
 ## Prerequisites — have these ready first
 - [ ] A **throwaway test repo** with a **git remote** + a **non-`main` integration branch** (`dev`). The worktree/PR
       flow and the loop's claim-lock (`git push refs/agent-claims/*`) both need a pushable remote.
-- [ ] **Claude CLI installed + subscription-authed** — when Codex hosts, the cross-model reviewer is Claude
-      (`claude -p`). No Claude → solo mode only.
+- [ ] Install/authenticate the **other provider's CLI only if a resolved test role will use it**. With defaults,
+      an absent Claude CLI under Codex selects surfaced solo mode; an explicitly requested Claude role requires
+      `claude -p` and becomes a hard gate.
 - [ ] **fizzy API key** + a fizzy board with 2–3 test tasks, one marked "ready."
 - [ ] A few dummy tasks (e.g. "add a /health endpoint") to feed the loop.
 
@@ -36,12 +37,40 @@ plumbing (Phase 1) works under Codex, everything downstream is high-confidence.
 - [ ] **CE for Codex** installed (marketplace + `bunx @every-env/compound-plugin install compound-engineering --to codex` + manual `/plugins` step).
 - [ ] **gstack for Codex** (`./setup --host auto`).
 - [ ] **Codex Chrome extension** installed + connected (e2e dogfood gate).
-- [ ] Subscription auth (not API keys) for codex + claude.
-- [ ] Auto-compaction on; sandbox = `workspace-write` + network enabled.
+- [ ] Subscription auth (not API keys) for each provider this test run will spawn; unused providers are not
+      checked.
+- [ ] Adopted auto-compaction settings: Claude window `250000` at `60%`; Codex
+      `model_auto_compact_token_limit = 150000`. Sandbox = `workspace-write` + network enabled.
 - **Pass:** any mega-skill prints a clean preflight, no missing-dep surprises.
 
 ## Phase 1 — Cross-model plumbing smoke test (riskiest new thing under Codex)
-- [ ] A `claude -p` reviewer call works from a Codex session (real output, authed).
+- [ ] **Unused-provider case:** with no role requiring Claude, a missing or unauthenticated Claude CLI is ignored;
+      preflight does not prompt for installation/authentication.
+- [ ] **Default-fallback case:** with the opposite CLI absent and no explicit provider override, preflight
+      surfaces solo mode once and continues with a separate same-provider reviewer.
+- [ ] **Explicit-provider case:** request a Claude role with Claude absent → preflight hard-stops instead of
+      silently rewriting the role.
+- [ ] **Real capability case:** a required `claude -p` reviewer call works from the exact Codex worker
+      environment and returns the requested marker. `claude auth status` alone does not pass the gate.
+- [ ] **Broken-auth case:** CLI/status present but real inference returns 401/auth failure → checkpoint + hard
+      stop, no retry loop and no downgrade to solo.
+- [ ] **Desktop-auth case:** when the minimal probe succeeds through the desktop login or macOS Keychain,
+      preflight accepts it and does not recommend `setup-token`.
+- [ ] **Detached-Keychain case:** when a required detached macOS Claude probe fails with `-25308`, preflight
+      recommends `claude setup-token` and reruns the real probe after repair.
+- [ ] **Subscription-only/secrets case:** run probes with API/gateway variables removed; if only an API key
+      works, hard-stop. Confirm token values never appear in output, the preflight cache, or git.
+- [ ] **Exact-launch case:** two spawned roles using the same CLI but different model, effort, cwd, or sanitized
+      environment are probed as separate launch specs, with each probe carrying its real model/effort.
+- [ ] **Reuse case:** after a clean probe, inspect the real author/reviewer/resume invocation and confirm it uses
+      the same executable, cwd, model/effort, subscription-only environment, and built-in provider configuration.
+- [ ] **Provider-route case:** Codex API-key login, `model_provider`/`openai_base_url` overrides, and Claude
+      API/cloud/gateway routes are rejected rather than accepted as subscription auth.
+- [ ] **Failure-classification case:** a quota/reset response follows the rate-limit policy, while TLS/DNS/server
+      failures surface their real cause; neither is mislabeled as authentication failure.
+- [ ] **Mega Mind demand case:** a status-only/no-action pass and a Claude `send_message` nudge perform no provider
+      probe; a selected `claude -p`/`codex exec` action probes only after worker classification and immediately
+      before launch.
 - [ ] Writer adapter, inverted direction: "plan with **Fable**" under Codex → shells to
       `claude -p --model claude-fable-5 --permission-mode acceptEdits` → returns a plan file (verify non-empty).
 - [ ] Roles resolve + print (`planner: … · plan-reviewer: … · builder: … · code-reviewer: …`) with the right models.
@@ -124,29 +153,29 @@ plumbing (Phase 1) works under Codex, everything downstream is high-confidence.
 
 ---
 
-## Experiment (not a gate) — compaction threshold × phase-boundary compaction
+## Adopted compaction policy — regression checks
 
-**Hypothesis (2026-07-21):** the pack's compact-at-phase-boundaries guardrail (in `mega-build`/`mega-review`/
-`mega-auto` SKILL.md) and Codex's `model_auto_compact_token_limit = 150000` (config key verified real in the
-binary; note Claude Code has **no** equivalent numeric setting — `autoCompactEnabled` is boolean-only) should
-**compose, not conflict**: boundary compaction is the primary mechanism (compacts at cheap moments where the
-detail is already in the `-log.md`), and the 150k threshold becomes a backstop that only fires when a single
-phase runs long enough to exceed it — exactly the case where a backstop is wanted. Expected upside: lower
-per-turn input burn + less long-context quality degradation. **Deliberately NOT set yet.**
+**Adopted on both factory Macs, 2026-07-24:** Claude uses
+`CLAUDE_CODE_AUTO_COMPACT_WINDOW=250000` with `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=60`; Codex uses
+`model_auto_compact_token_limit = 150000`. Both therefore target approximately `150000` tokens. The `250000`
+window is not the trigger. Phase-boundary compaction remains the preferred cheap point, while the numeric
+threshold is the backstop.
 
-- [ ] Run 3–5 comparable `mega-build`/`mega-auto` tasks **without** the config key (boundary compaction only);
-      record per-run token burn, wall time, review rounds, and any mid-phase auto-compact events.
-- [ ] Repeat with `model_auto_compact_token_limit = 150000` set.
-- [ ] Compare: (a) is there a big improvement at all? (b) how much attributes to the **threshold** vs. the
-      boundary-compaction habit alone? (c) did the backstop ever fire mid-phase, and did the run recover cleanly
-      from the `-log.md`?
-- **Adopt the config key only if (a) is real and (c) is clean.** Provenance: a claimed-improvement tweet whose
-  Claude half cited a nonexistent setting — mechanism plausible, self-report unreliable, hence measure first.
+- [ ] Preflight recognizes the exact adopted values on each driver the run depends on and ignores unused
+      providers.
+- [ ] Enabled-but-wrong values (not only a disabled setting) surface the exact mismatch: Claude window/pct other
+      than `250000`/`60`, or a Codex limit other than `150000`.
+- [ ] A run that compacts mid-phase resumes from the plan + progressive `-log.md`, then re-reads the skill/plan
+      by path before continuing.
+- [ ] A phase-boundary compaction preserves the resolved roles, current phase, outstanding findings, next
+      action, and artifact paths.
+- [ ] Record any regression in correctness, review-round count, wall time, or recovery after compaction; do not
+      remove the adopted threshold merely because one run is noisy.
 
 ---
 
 _Written 2026-07-07; updated 2026-07-10 (added the codex-binary-reachable check, the interactive model-switch
-surfacing test, and the mega-mind rate-limit-waiting test); 2026-07-21 (added the compaction-threshold
-experiment). See the mega-skills README (loop + scheduler table,
+surfacing test, and the mega-mind rate-limit-waiting test); 2026-07-24 (adopted the 150k compaction policy and
+added demand-driven spawned-provider auth regression cases). See the mega-skills README (loop + scheduler table,
 roles), `mega-auto/references/setup.md`, `board-adapters.md`, `loop-runbook.md`, `host-adapter.md` (invocation
 decision), and `mega-mind/references/pm-loop.md` (rate-limited state)._

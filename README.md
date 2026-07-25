@@ -109,7 +109,7 @@ The detailed procedures live in each skill's `references/` modules (see [Archite
 ### `mega-build` — plan → prod-ready
 
 ```
-0.  Preflight        host, reviewer model, CE/gstack, in-Chrome tool, auto-compaction, auth
+0.  Preflight        host, resolved launch specs, CE/gstack, browser path, compaction, on-demand auth
 0b. Target + setup   pick the plan → settle the feature branch → open/resume the -log.md →
                      Status: In progress → stack-detect (test / typecheck-if-TS / dev URL / browser)
 0c. Freshness gate   rebase the plan onto current HEAD (see below); refresh on drift, then proceed
@@ -323,7 +323,8 @@ The original `mega-mind` *drove a headless worker* (`claude -p --resume`). It wo
 
 Each skill is a **self-contained directory** (`mega-build/SKILL.md` + a `references/` folder), so installing one is just copying its folder — no shared-dependency surprises. The shared logic lives in small reference modules copied into each skill:
 
-- `preflight.md` — host + alternate-model detection, dependency checks (incl. the in-Chrome tool + auto-compaction), graceful degradation.
+- `preflight.md` — host + exact spawned-launch resolution, dependency checks (including browser evidence and
+  adopted compaction settings), and demand-driven subscription-auth proof.
 - `roles.md` — the per-phase model layer: the four roles (`planner`/`plan-reviewer`/`builder`/`code-reviewer`), the `role=cli/model/effort` grammar + natural-language front-end, latest/high defaults, `reviewer ≠ writer` enforcement, and `delegate`-is-retired.
 - `host-adapter.md` — the cross-host invocation: how to call the *other* CLI as an **author** (the writer adapter — write-to-disk artifact contract, verify-non-empty) or a **reviewer**, and resume it across rounds (`codex exec` / `claude -p`); the reviewer is always the opposite of the phase's writer.
 - `stack-detect.md` — the stack-agnostic detect-and-run routine.
@@ -351,16 +352,23 @@ These skills *conduct* other tools, so they expect:
 
 - **[compound-engineering](https://github.com/EveryInc/compound-engineering-plugin)** — installed on your host (Claude plugin; Codex via marketplace + `bunx @every-env/compound-plugin --to codex`).
 - **[gstack](https://github.com/garrytan/gstack)** — for `/autoplan` (plan role-review) and `/ship`.
-- **[OpenAI Codex CLI](https://developers.openai.com/codex)** — for the cross-model reviewer when Claude is the driver (and vice versa). Optional but strongly recommended; without a second model the loop falls back to an independent same-model thread.
+- The **other provider's CLI** — only when a resolved writer/reviewer role will actually use it. Cross-model
+  review is the default when both CLIs are present; otherwise the default falls back to an independent
+  same-provider thread. An explicitly requested provider remains a requirement.
 - **A browser evidence path for the e2e dogfood gate** — the reel is captured **only** through a browser tool (never desktop screen capture, which needs an approval dialog that silently fails on remote/phone/headless sessions). Driver order:
   - **`agent-browser` CLI — the default** (`npm i -g agent-browser`): isolated headless Chromium (`playwright-core` bundled), works on any host incl. Intel/CI/containers; ordered reels + `.webm` video. Never touches your real browser.
   - **The host desktop app's built-in browser** — backup, still isolated.
   - **The in-Chrome extension** — **only** for flows needing your real authenticated session (SSO/OAuth/2FA); it drives your actual Chrome, so the skills won't default to it. ⚠ Host apps are **Apple-Silicon-only** — on an Intel Mac this path does not exist. Install the one matching your driver:
   - **[Claude in Chrome](https://code.claude.com/docs/en/chrome)** ([Chrome Web Store](https://chromewebstore.google.com/publisher/anthropic/u308d63ea0533efcf7ba778ad42da7390)) — when Claude drives.
   - **[Codex in Chrome](https://developers.openai.com/codex/app/chrome-extension)** ([Chrome Web Store](https://chromewebstore.google.com/detail/codex/hehggadaopoacecdllhhajmbjkdcmajg)) — when Codex drives. *(Not in EU/UK; non-Chrome Chromium browsers unsupported at launch.)*
-- A **Claude** and/or **Codex/ChatGPT** subscription (not pay-per-use API keys).
+- A **Claude** and/or **Codex/ChatGPT** subscription for each provider the resolved run will spawn (not
+  pay-per-use API keys).
 
-The skills' preflight checks for these (probing the browser driver order and caching per-host conclusions in `~/.config/mega-skills/preflight-cache.json`), offers the install commands, and degrades gracefully if something's missing — it just tells you what would make it stronger.
+The skills' preflight resolves final roles and exact launch specs first, then checks only the capabilities the
+run will use (while probing the browser driver order and caching stable per-host conclusions in
+`~/.config/mega-skills/preflight-cache.json`). Mega Mind delays provider checks until it has classified a worker
+and selected a CLI-backed nudge transport. Missing optional tooling degrades gracefully. A provider outside the
+resolved run is ignored; an explicitly selected or otherwise required spawned launch is a hard gate.
 
 ---
 
@@ -377,16 +385,45 @@ cp -r mega-plan mega-build mega-review mega-auto mega-mind ~/.codex/skills/
 
 Each skill is self-contained (its `references/` travel with it). Then invoke in plain language (`/mega-build …` in Claude, `$mega-build …` in Codex) — the skill resolves the rest.
 
-### One-time setup: leave auto-compaction ON
+### Spawned-provider authentication: verify only when the run needs it
+
+Resolve final roles and invocation decisions before provider preflight. If the run will not spawn the other
+provider, do not check whether its CLI exists or is authenticated. If the default opposite-provider reviewer is
+absent, surface the same-provider fallback once; if the user explicitly requested the missing provider, stop
+instead of rewriting the role. Mega Mind similarly skips provider checks for status/no-action passes and Claude
+`send_message`; it probes only immediately before a selected transport invokes `claude -p` or `codex exec`.
+
+For each exact launch spec the selected transport **will** spawn — executable, model, effort, cwd, and sanitized
+provider environment/config — preflight performs one minimal real inference from that same environment.
+Distinct model/effort/cwd combinations are distinct capabilities. `claude auth status` / `codex login status`
+are diagnostics, not proof by themselves. Status must identify Claude.ai OAuth or ChatGPT subscription auth,
+not API-key login, a cloud/gateway route, or a custom model provider. Existing desktop or macOS Keychain auth is
+accepted whenever the real probe works, and the actual writer/reviewer/resume call reuses that verified
+subscription-only launch spec.
+
+Detached macOS workers sometimes cannot access the login Keychain even though the desktop app can. Only in
+that failure case, use the provider's headless subscription setup (for Claude: `claude setup-token`, stored as
+`CLAUDE_CODE_OAUTH_TOKEN` in a user-owned mode-`0600` environment file sourced by the worker). Never print,
+log, cache, or commit the token. The factory never falls back to pay-per-use API keys. Authentication,
+provider-rate-limit, and TLS/DNS/transport failures remain separate classifications so a non-auth failure does
+not trigger the wrong remedy.
+
+### One-time setup: use the adopted auto-compaction thresholds
 
 These runs are long and will outgrow the context window. The driver must **auto-compact** (summarize and keep going) rather than die with *"prompt too long"* mid-run — which matters most when you're steering from your phone and can't `/compact` by hand. **Both drivers auto-compact by default; this is just "confirm it wasn't turned off"** — on whichever driver(s) you use:
 
-- **Claude** — on by default. Keep it on: `/config` → **Auto-compact** enabled (equivalently `~/.claude/settings.json` has no `"autoCompactEnabled": false`, and `DISABLE_AUTO_COMPACT` is unset). It applies in headless runs (`claude -p`) and across `--resume`.
-- **Codex** — on by default (model-default threshold). To make it fire **earlier** on a heavy run, set `model_auto_compact_token_limit` in `~/.codex/config.toml` to ~60% of the window (silently capped at 90%). Don't hand-set `model_context_window` unless you must — a wrong value desyncs the compaction counter.
+- **Claude** — keep auto-compact enabled and set `CLAUDE_CODE_AUTO_COMPACT_WINDOW=250000` plus
+  `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=60`, which triggers at approximately `150000` tokens. It applies in
+  headless runs (`claude -p`) and across `--resume`.
+- **Codex** — set `model_auto_compact_token_limit = 150000` in `~/.codex/config.toml`. Do not hand-set
+  `model_context_window`; a wrong value desynchronizes the compaction counter.
 
-Preflight surfaces it if auto-compaction looks disabled on a driver the run depends on, but can't flip the setting for you. (Because compaction thins skill/plan text out of context, the `mega-mind` PM's nudges always tell the worker to re-read the SKILL/plan **by path** — so a compacted worker stays on-spec.)
+These settings were adopted on both factory Macs on 2026-07-24. The nominal `250000` window is not itself the
+trigger; 60% / `150000` is. Preflight surfaces a mismatch on a driver the run depends on, but cannot flip the
+setting for you. (Because compaction thins skill/plan text out of context, the `mega-mind` PM's nudges always
+tell the worker to re-read the SKILL/plan **by path** — so a compacted worker stays on-spec.)
 
-Auto-compaction is the **backstop**, though, not the primary: the skills compact **deliberately at phase boundaries** — right after a phase settles, when the round-by-round detail is already in the `-log.md` — so the automatic kind rarely has to fire mid-task (see *Compaction is scheduled, not suffered* under [Why it's good](#why-its-good-the-design-decisions-that-matter), and each run-owning SKILL's guardrails). Whether *also* lowering Codex's threshold measurably helps on top of this is an open experiment, deliberately unadopted until measured (tracked in [docs/VALIDATION.md](docs/VALIDATION.md)).
+Auto-compaction is the **backstop**, though, not the primary: the skills compact **deliberately at phase boundaries** — right after a phase settles, when the round-by-round detail is already in the `-log.md` — so the automatic kind rarely has to fire mid-task (see *Compaction is scheduled, not suffered* under [Why it's good](#why-its-good-the-design-decisions-that-matter), and each run-owning SKILL's guardrails).
 
 ### One-time setup: permissions
 

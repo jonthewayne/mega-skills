@@ -15,7 +15,8 @@ commits. **It shares the exact shared modules as `mega-build`** — `mega-review
 
 ## 0. Preflight & setup
 
-Run `references/preflight.md` (host, alternate reviewer, **roles**, CE + gstack, subscription auth); resolve the
+Run `references/preflight.md` (host, **roles**, demand-driven spawned-launch capability, CE + gstack,
+auto-compaction); resolve the
 `builder` (the role that applies fixes here) + `code-reviewer` per `references/roles.md`, and the reviewer
 invocation per `references/host-adapter.md`. By default the host CLI applies the fixes and the **opposite CLI**
 reviews (cross-model). Override the fixer in natural language ("apply fixes with Codex", "review with Opus") or

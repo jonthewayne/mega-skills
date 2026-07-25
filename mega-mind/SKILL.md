@@ -52,8 +52,9 @@ interactive worker needs no `adopt`/`resume`/`stop` (it's already yours to steer
 
 ## 0. Preflight
 
-Run `references/preflight.md` — detect host + alternate model, CE + gstack, subscription auth, notification
-readiness, and — **critically for the PM** — the **PM permission posture (§9): supervised + read-only
+Run the generic portions of `references/preflight.md` — detect the host, read/refresh the machine cache, check
+CE + gstack, compaction and notification readiness, and — **critically for the PM** — the **PM permission
+posture (§9): supervised + read-only
 allow-list.** The PM **must run supervised** (`acceptEdits` or ask mode), **never `auto`/`bypass`**, because the
 Claude nudge (`send_message`) is *disabled in unsupervised mode* (verified live). Give it the **read-only
 allow-list** (read Bash commands + `mcp__ccd_session_mgmt__list_sessions` / `…__search_session_transcripts` +
@@ -61,6 +62,12 @@ allow-list** (read Bash commands + `mcp__ccd_session_mgmt__list_sessions` / `…
 silently and the *only* prompt left is the nudge you want to approve. If that posture isn't set, **say so and
 route it to the user — never self-grant.** (This is a config heads-up, not the old hard gate — a missing posture
 just means the PM prompts more, it doesn't stall a headless worker.)
+
+Do **not** probe a provider during startup preflight: no worker or nudge transport has been selected yet. After
+discovery/classification, and only immediately before the first approved action whose transport actually invokes
+`codex exec` or `claude -p`, derive its exact launch spec and run `preflight.md` §5. Skip provider presence/auth/
+inference checks for `status`, a pass with no actionable nudge, and Claude `send_message` (the connected session
+tool, not a spawned provider CLI).
 
 ## 1. Run the PM loop
 

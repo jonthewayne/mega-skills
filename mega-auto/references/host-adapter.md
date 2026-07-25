@@ -5,6 +5,16 @@ Resolves how to **call a spawned CLI** for any role that runs **outside the curr
 to **resume** a reviewer across rounds. The role *model* (who does each phase, the config grammar, defaults,
 natural language) lives in `roles.md`; this module is the *invocation*.
 
+## Precondition — prove only the launch this run will spawn
+
+After role resolution (or `mega-mind` target/transport selection) and the invocation decision below, every
+distinct spawned launch spec — resolved executable, model, effort, cwd, and sanitized environment/provider
+config — must pass `preflight.md` §5's minimal real inference **once for this mega run, from the exact
+launching environment**. The real author/reviewer/resume call must reuse that same subscription-only launch spec;
+do not probe with API/gateway variables removed and then invoke with them inherited. Do not probe an unused
+provider. A successful desktop/Keychain-backed probe is enough; headless token setup is only remediation when a
+required detached CLI cannot authenticate.
+
 ## Which CLI runs a role — an invocation decision, not just host-vs-other
 
 - **Reviewers are ALWAYS a separate headless session** (`codex exec` / `claude -p`) — never the current host
@@ -53,12 +63,19 @@ host re-reads it. **Stdout is a log, never the deliverable.** (Dogfooded both di
 
 ```bash
 # Codex authors (from a Claude host, or a Codex-native builder): writes the file, then the host reads it.
-codex exec -m <model> -c model_reasoning_effort=<effort> -s workspace-write -C <worktree> "<author prompt naming the exact output path>" < /dev/null
+# Preflight already rejected API-key login, custom model_provider, and openai_base_url.
+env -u OPENAI_API_KEY -u OPENAI_BASE_URL "$CODEX_BIN" exec -m <model> -c model_provider=openai \
+  -c model_reasoning_effort=<effort> -s workspace-write -C <worktree> \
+  "<author prompt naming the exact output path>" < /dev/null
 #   -s workspace-write  REQUIRED to write.   < /dev/null  MANDATORY (else it blocks on stdin).
 #   --skip-git-repo-check  only if <worktree> is not a git repo (a real worktree is → normally omit).
 
 # Claude authors (from a Codex host): run with cwd inside the worktree.
-claude -p --model <model> [--effort <level>] --permission-mode acceptEdits "<author prompt naming the exact output path>" < /dev/null
+env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN -u ANTHROPIC_BASE_URL \
+  -u CLAUDE_CODE_USE_BEDROCK -u CLAUDE_CODE_USE_MANTLE -u CLAUDE_CODE_USE_VERTEX \
+  -u CLAUDE_CODE_USE_FOUNDRY -u CLAUDE_CODE_USE_ANTHROPIC_AWS \
+  "$CLAUDE_BIN" -p --model <model> [--effort <level>] --permission-mode acceptEdits \
+  "<author prompt naming the exact output path>" < /dev/null
 #   --permission-mode acceptEdits  REQUIRED — without it `claude -p` returns exit 0 and writes NOTHING (silent-empty trap).
 ```
 
@@ -86,10 +103,12 @@ intent. Do **not** use an in-session Task/Agent subagent for the loop — those 
 
 ```bash
 # Round 1 — fresh session:
-codex exec "<REVIEW PROMPT>"
+env -u OPENAI_API_KEY -u OPENAI_BASE_URL "$CODEX_BIN" exec -m <model> -c model_provider=openai \
+  -c model_reasoning_effort=<effort> "<REVIEW PROMPT>"
 
 # Round 2+ — resume the SAME session:
-codex exec resume --last "<FOLLOW-UP PROMPT>"
+env -u OPENAI_API_KEY -u OPENAI_BASE_URL \
+  "$CODEX_BIN" exec resume --last -c model_provider=openai "<FOLLOW-UP PROMPT>"
 ```
 
 > **`codex exec resume` rejects the *session-shape* flags.** It **inherits** the original session's cwd + sandbox
@@ -103,10 +122,16 @@ codex exec resume --last "<FOLLOW-UP PROMPT>"
 
 ```bash
 # Round 1 — fresh session (run from the repo root so the session binds to this cwd):
-claude -p "<REVIEW PROMPT>"
+env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN -u ANTHROPIC_BASE_URL \
+  -u CLAUDE_CODE_USE_BEDROCK -u CLAUDE_CODE_USE_MANTLE -u CLAUDE_CODE_USE_VERTEX \
+  -u CLAUDE_CODE_USE_FOUNDRY -u CLAUDE_CODE_USE_ANTHROPIC_AWS \
+  "$CLAUDE_BIN" -p --model <model> [--effort <level>] "<REVIEW PROMPT>"
 
 # Round 2+ — continue the SAME session:
-claude -p --continue "<FOLLOW-UP PROMPT>"
+env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN -u ANTHROPIC_BASE_URL \
+  -u CLAUDE_CODE_USE_BEDROCK -u CLAUDE_CODE_USE_MANTLE -u CLAUDE_CODE_USE_VERTEX \
+  -u CLAUDE_CODE_USE_FOUNDRY -u CLAUDE_CODE_USE_ANTHROPIC_AWS \
+  "$CLAUDE_BIN" -p --continue "<FOLLOW-UP PROMPT>"
 ```
 
 > **Timeout — don't assume the `timeout` binary exists.** macOS has no `timeout` by default (it's `gtimeout`
@@ -156,8 +181,10 @@ claude -p --continue "<FOLLOW-UP PROMPT>"
 
 ## Hard-failure handling
 
-If a reviewer or author call hard-fails (CLI error, auth expiry, can't-start), or any role invoked on the other
-CLI can't start — **STOP and surface to the user**. Never silently continue or spin. **A `subscription/provider
+If a reviewer or author call hard-fails (CLI error, auth expiry/401, can't-start), or any required spawned role
+can't start — **checkpoint, STOP, and surface to the user**. Never retry an authentication failure in a loop,
+silently downgrade to solo, or switch providers after roles have resolved; return to `preflight.md` §5 and rerun
+its real probe after the user repairs auth. **A `subscription/provider
 rate-limit` is mode-specific, not a blanket STOP:** an *interactive* call **stops + surfaces** (you decide); a
 *supervised `mega-mind` worker* enters the `pm-loop.md` §5a **cooldown** (wait for reset → auto-resume, no
 hand-typed "keep going"); an *unattended conductor* **checkpoints + parks or waits** per its contract. Everything

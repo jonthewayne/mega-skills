@@ -44,7 +44,7 @@ are single-task intake, worktree-by-default, task-sizing, the non-interactive ga
 ## Flow
 
 ### 0. Preflight + resolve roles
-Run `references/preflight.md` (host, alternate reviewer, **roles**, CE + gstack, subscription auth,
+Run `references/preflight.md` (host, **roles**, demand-driven spawned-launch capability, CE + gstack,
 auto-compaction). Resolve all four roles (`planner`, `plan-reviewer`, `builder`, `code-reviewer`) per
 `references/roles.md`; enforce `reviewer ≠ writer`; print them.
 

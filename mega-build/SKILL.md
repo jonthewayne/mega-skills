@@ -17,7 +17,8 @@ across subagents); reserve subagents for read-only review and genuinely-parallel
 
 ## 0. Preflight & setup
 
-Run `references/preflight.md` (host, alternate reviewer, **roles**, CE + gstack, subscription auth). Resolve the
+Run `references/preflight.md` (host, **roles**, demand-driven spawned-launch capability, CE + gstack,
+auto-compaction). Resolve the
 `builder` + `code-reviewer` roles per `references/roles.md` (model/effort per phase, natural-language or grammar,
 latest/high defaults) and the reviewer invocation per `references/host-adapter.md` (cross-model by default; solo
 fallback auto-detected and surfaced).

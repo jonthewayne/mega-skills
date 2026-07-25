@@ -34,8 +34,8 @@ never runs until you've shaped the plan and said go. Steering at the gates *is* 
 
 ## 0. Preflight
 
-Run `references/preflight.md` (detect host, alternate reviewer agent, **roles**, CE + gstack install,
-subscription auth, auto-compaction on). Resolve the `planner` + `plan-reviewer` roles per `references/roles.md`
+Run `references/preflight.md` (detect host, resolve **roles**, derive and prove only the exact spawned launch
+specs the run needs, check CE + gstack and auto-compaction). Resolve the `planner` + `plan-reviewer` roles per `references/roles.md`
 (model/effort per phase — e.g. "plan with Fable" sets the planner and the plan-reviewer defaults to the opposite
 CLI) and the reviewer invocation per `references/host-adapter.md` — for mega-plan the reviewer reviews the **plan
 document**, but the call/resume mechanics are identical.

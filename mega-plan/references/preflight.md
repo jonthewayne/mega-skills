@@ -1,7 +1,8 @@
 # Shared module: Preflight & environment
 
-Every `mega-*` skill runs this first. **Surface and offer — never silently auto-install, never hard-fail.**
-The conductor still runs with whatever is present; it just tells the user what would make it stronger.
+Every `mega-*` skill runs this first. **Check capabilities on demand.** Optional enhancements are surfaced, never
+silently installed. A capability selected by a resolved launch spec or nudge transport is a hard gate; a provider
+the run will not use is not checked, warned about, installed, or authenticated.
 
 ## 0. Host-capabilities cache — read first, only probe what can change
 
@@ -14,7 +15,9 @@ run the full preflight and **write it** (create the dir). After any run, write b
 { "hostname": "mighteous", "arch": "x86_64", "updated": "2026-07-23",
   "permanent": { "inChromePossible": false, "gstackBrowseRuns": false },
   "semiStable": { "cePluginClaude": true, "cePluginCodex": true, "gstackSkills": true,
-                   "playwrightChromium": true, "autoCompaction": true },
+                   "playwrightChromium": true,
+                   "autoCompaction": { "claudeWindow": 250000, "claudePct": 60,
+                                       "codexLimit": 150000 } },
   "notes": "Intel: in-Chrome host apps can never run; gstack browse is an arm64 binary (bad CPU type). Browser evidence path = Playwright (chromium pre-pulled, probe-verified)." }
 ```
 
@@ -24,9 +27,9 @@ run the full preflight and **write it** (create the dir). After any run, write b
   whether the gstack `browse` binary runs on this arch (§7).
 - **`semiStable`** — trust for **7 days** (by `updated`), then re-verify on the next run: CE plugin
   (§3), gstack skills (§4), Playwright browser cache, auto-compaction (§8).
-- **Volatile — always live-check (they're cheap and can flip between runs):** which agent is driving
-  (§1/§2), in-Chrome *actually connected right now* (§7 — only if `inChromePossible`), subscription
-  auth (§5), notification readiness (§6), permission posture (§9).
+- **Volatile — always live-check when relevant (they're cheap and can flip between runs):** which agent is
+  driving (§1/§2), required spawned-provider capability (§5), in-Chrome *actually connected right now*
+  (§7 — only if `inChromePossible` and the run needs it), notification readiness (§6), permission posture (§9).
 
 The `notes` field is for the next agent's benefit — one sentence of "what kind of machine is this and
 what did we conclude." A user saying "re-run preflight" / a `fresh` arg → ignore the cache, full probe,
@@ -43,23 +46,7 @@ The skill is host-agnostic. Determine the host once, up front:
 Record `HOST` (`claude` | `codex`). Everything host-specific (which CLI builds, which CLI is the
 cross-model reviewer) flows from this. See `host-adapter.md`.
 
-## 2. Detect the alternate reviewer agent
-
-Check for both CLIs so the review loop can pick cross-model vs. solo:
-
-```bash
-command -v codex || ls /Applications/Codex.app/Contents/Resources/codex 2>/dev/null   # Codex present?
-command -v claude                                                                      # Claude present?
-```
-
-- **Both present →** cross-model review is available (the default and most powerful mode).
-- **Only the host's own model →** solo mode (an independent same-model thread). Surface this:
-  > "Codex not found — using a separate Claude thread as the independent reviewer. Tip: many find it more
-  > powerful with both models." (or the symmetric message when Codex is the host and Claude is missing)
-
-Do not add a flag for this — it is auto-detected. Just say which mode you're in.
-
-## 2b. Resolve roles (who does each phase — model, effort)
+## 2. Resolve roles and required spawned launch specs
 
 Per `roles.md`, resolve the run's roles before anything else runs:
 
@@ -68,14 +55,39 @@ Per `roles.md`, resolve the run's roles before anything else runs:
   "delegate" resolves to `builder=<the CLI opposite the host>`).
 - **Fill omissions:** writer → host CLI + host default; reviewer → the **opposite CLI of its phase's writer**;
   omitted model → that CLI's **latest** (`claude-opus-4-8` / `gpt-5.5`); omitted effort → **`high`**.
-- **Enforce `reviewer ≠ writer`** (same CLI *and* model) — reject with a clear message unless **solo** (the other
-  CLI is absent).
-- **Print the resolved roles once** so the run is auditable — e.g. `planner: claude claude-fable-5/high ·
-  plan-reviewer: codex gpt-5.5/high · builder: codex gpt-5.5/high · code-reviewer: claude claude-opus-4-8/high`.
-  Show only the roles the skill uses (`mega-plan`: planner + plan-reviewer; `mega-build`/`mega-review`: builder +
-  code-reviewer; `mega-auto`: all four). Defaults set nothing → the print still shows the host-writes/opposite-
-  reviews resolution, unchanged from prior behavior. **`mega-mind` is a PM — it has no writer/reviewer roles and
-  skips this step entirely** (it carries no `roles.md`).
+- **Resolve the default opposite-provider reviewer before enforcing or printing the final roles.** A lightweight
+  binary-presence lookup is enough: `command -v claude`; for Codex, `command -v codex`, then the executable
+  `/Applications/ChatGPT.app/Contents/Resources/codex`. Record the exact successful path as `CLAUDE_BIN` or
+  `CODEX_BIN`; every probe and spawned call below must invoke that resolved path, not a fresh PATH lookup. If the
+  default opposite CLI is absent, rewrite that reviewer to a separate same-provider session using the writer's
+  resolved model/effort, mark it **solo**, surface the fallback once, and stop checking the absent provider.
+  Absence is not a warning or blocker.
+- If the user **explicitly selected** a role/provider and its CLI is absent, hard-stop with the exact missing
+  capability. Do not silently rewrite the requested role to solo.
+- **Enforce `reviewer ≠ writer`** (same CLI *and* model) after that resolution — reject with a clear message
+  unless the role is the automatic **solo** fallback above.
+- **Print the final resolved roles once** so the run is auditable — e.g. `planner: claude
+  claude-fable-5/high · plan-reviewer: codex gpt-5.5/high · builder: codex gpt-5.5/high · code-reviewer:
+  claude claude-opus-4-8/high`. Show only the roles the skill uses (`mega-plan`: planner + plan-reviewer;
+  `mega-build`/`mega-review`: builder + code-reviewer; `mega-auto`: all four). **`mega-mind` is a PM — it has no
+  writer/reviewer roles and skips role resolution entirely** (it carries no `roles.md`).
+
+Then derive `REQUIRED_SPAWNED_LAUNCHES` from the final invocation decisions in `host-adapter.md`. A selected
+transport determines whether a spawned provider is required; each unique capability spec is `(resolved CLI
+executable, model, effort, cwd, sanitized environment/provider config)` — not just a CLI name:
+
+- A writer needs a spawned launch only when it will not run in the current thread. Every reviewer is spawned,
+  including a solo same-provider reviewer. Multiple roles on the same CLI but different model, effort, cwd, or
+  environment are distinct launch specs and each must be proved.
+- Presence is not readiness. For each spec in `REQUIRED_SPAWNED_LAUNCHES`, run §5 from the exact environment
+  that will launch it. Run no binary, auth, or inference checks for providers outside that set.
+- `mega-mind` does not derive a launch spec at startup. It runs the generic read-only preflight first, discovers
+  and classifies workers, then resolves and records the required executable with the same lookup above and
+  derives/proves a launch only immediately before the first approved action
+  whose transport actually invokes `claude -p` or `codex exec`. The minimal fresh inference proves the exact
+  provider launch capability; a resume reuses that proven executable and environment rather than attempting a
+  destructive "test resume" against the worker. A status-only/no-action pass and Claude
+  `send_message` need no spawned-provider probe.
 
 ## 3. compound-engineering installed? (host-native on both)
 
@@ -99,12 +111,62 @@ the cross-model *reviewer* and the *writer adapter* (a role authored on the othe
 - If missing → surface the clone + `./setup` steps (and the `bun` prerequisite). Install for all detected hosts
   with `./setup --host auto` (Claude + Codex).
 
-## 5. Subscription auth (soft warning)
+## 5. Required spawned-provider capability (live, demand-driven hard gate)
 
-We use **subscriptions only** (`codex` via Codex/ChatGPT plan, `claude` via Claude plan) — never pay-per-use
-APIs. If an API-key environment variable (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`) appears to be the active auth
-path, **warn** that this may bill per use, and suggest switching to subscription auth. This is a warning, not a
-blocker.
+Run this section **once per mega run for each spec in `REQUIRED_SPAWNED_LAUNCHES`**, from the exact cwd, shell,
+environment, executable, model, and effort that will launch the role. Do not cache the result across runs. The
+status command identifies the login/provider method; **only a minimal real inference proves readiness**. Always
+run the inference when the status output is healthy — never treat status alone as proof.
+
+```bash
+# Claude — exclude API, cloud-provider, and gateway routes; preserve Claude.ai OAuth/setup-token auth.
+env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN -u ANTHROPIC_BASE_URL \
+  -u CLAUDE_CODE_USE_BEDROCK -u CLAUDE_CODE_USE_MANTLE -u CLAUDE_CODE_USE_VERTEX \
+  -u CLAUDE_CODE_USE_FOUNDRY -u CLAUDE_CODE_USE_ANTHROPIC_AWS "$CLAUDE_BIN" auth status
+env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN -u ANTHROPIC_BASE_URL \
+  -u CLAUDE_CODE_USE_BEDROCK -u CLAUDE_CODE_USE_MANTLE -u CLAUDE_CODE_USE_VERTEX \
+  -u CLAUDE_CODE_USE_FOUNDRY -u CLAUDE_CODE_USE_ANTHROPIC_AWS \
+  "$CLAUDE_BIN" -p --model "$CLAUDE_ROLE_MODEL" --effort "$CLAUDE_ROLE_EFFORT" \
+  --tools "" --disable-slash-commands \
+  "Reply with exactly: CLAUDE_REVIEW_READY" < /dev/null
+
+# Codex — exclude API-key/custom-base routes and force the built-in OpenAI provider.
+env -u OPENAI_API_KEY -u OPENAI_BASE_URL "$CODEX_BIN" login status
+env -u OPENAI_API_KEY -u OPENAI_BASE_URL "$CODEX_BIN" exec --ephemeral -s read-only \
+  -m "$CODEX_ROLE_MODEL" -c model_provider=openai \
+  -c model_reasoning_effort="$CODEX_ROLE_EFFORT" \
+  "Reply with exactly: CODEX_REVIEW_READY" < /dev/null
+```
+
+Require a zero exit and the exact marker. Claude status must identify Claude.ai subscription/OAuth rather than
+Console/API, cloud-provider, `apiKeyHelper`, or gateway auth. Codex status must identify **ChatGPT** rather than
+API-key login; the effective launch must use the built-in OpenAI provider with no custom `model_provider` or
+`openai_base_url`. If the method cannot be distinguished, fail closed and surface the ambiguity. A successful
+probe through desktop login, an OS credential store, or macOS Keychain is sufficient — **do not replace working
+auth or force token setup**.
+
+The probe and every subsequent author, reviewer, resume, cooldown-probe, or headless PM launch for that spec
+must use the same executable, model/effort, cwd, sanitized provider environment, and provider configuration.
+Do not prove the subscription path and then launch the real role through an inherited API key or custom provider.
+
+If a required detached macOS Claude probe fails because the login Keychain is unavailable (`-25308`,
+“User interaction is not allowed”), stop and recommend `claude setup-token`. If a stale token is already in the
+environment, use `env -u CLAUDE_CODE_OAUTH_TOKEN claude setup-token`; store the resulting
+`CLAUDE_CODE_OAUTH_TOKEN` only in `~/.config/claude/headless.env` (user-owned, mode `0600`) sourced by that
+worker's login shell, then rerun the status command and exact real probe. The same procedure renews a revoked or
+expired token. Never print, log, cache, or commit token values, and never treat token length as proof of validity.
+
+Classify a failed probe before remediation:
+
+- Login/401/Keychain failure → subscription-auth repair above, then rerun the exact probe.
+- Corroborated provider quota/rate-limit/reset response → follow `host-adapter.md`'s mode-specific rate-limit
+  policy (and `pm-loop.md` §5a for Mega Mind); do not mislabel it as auth.
+- Transport, TLS, DNS, server, or other failure → surface the actual error and follow the existing hard-failure
+  policy; do not prescribe a login fix without auth evidence.
+
+The factory is subscription-only. Do not retry a failure with `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`,
+`ANTHROPIC_AUTH_TOKEN`, a cloud provider, or a gateway. An installed CLI with expired/broken auth is not a solo
+fallback — the run selected it, so checkpoint and stop instead of silently changing models.
 
 ## 6. Notification readiness — verify + remind (can't enable)
 
@@ -155,19 +217,19 @@ hand. Both drivers auto-compact **by default**; this check just confirms it wasn
 driver(s) this run uses** (the host, plus — for an interactive worker the `mega-mind` PM watches — that worker's
 driver too):
 
-- **Claude:** on by default (`autoCompactEnabled: true`). Confirm it's not off — `~/.claude/settings.json`
-  has no `"autoCompactEnabled": false`, and `DISABLE_AUTO_COMPACT` is unset (1 disables it). Toggle lives in
-  `/config` → **Auto-compact**. Works headless (`claude -p`) and across `--resume`. (Manual fallback:
+- **Claude:** confirm auto-compact is not disabled (`autoCompactEnabled` is not false and
+  `DISABLE_AUTO_COMPACT` is unset), and the adopted environment is
+  `CLAUDE_CODE_AUTO_COMPACT_WINDOW=250000` plus `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=60` — approximately
+  `150000` tokens. It works headless (`claude -p`) and across `--resume`. (Manual fallback:
   `/compact [focus]`.)
-- **Codex:** on by default (model-default threshold). Confirm `~/.codex/config.toml` hasn't disabled it; to
-  fire **earlier** on a big run, set `model_auto_compact_token_limit` to ~60% of the window (it's silently
-  capped at 90%). Don't set `model_context_window` by hand unless you must — a wrong value desyncs the
-  compaction counter.
+- **Codex:** confirm `~/.codex/config.toml` has `model_auto_compact_token_limit = 150000`. Do not hand-set
+  `model_context_window`; a wrong value desynchronizes the compaction counter.
 
-If auto-compaction is disabled on a driver this run depends on → **surface it and recommend re-enabling**
-before a long run (a skill can't flip the setting itself). Compaction degrades skill/plan text in context, so
-`mega-mind`'s nudges always re-read the SKILL/plan **by path** after a likely compaction — auto-compact keeps
-the session alive; the by-path re-read keeps it on-spec.
+If auto-compaction is disabled **or differs from the adopted values** on a driver this run depends on →
+**surface the exact mismatch and recommend restoring the adopted policy** before a long run (a skill can't flip
+the setting itself). Compaction degrades skill/plan text in context, so `mega-mind`'s nudges always re-read the
+SKILL/plan **by path** after a likely compaction — auto-compact keeps the session alive; the by-path re-read keeps
+it on-spec.
 
 ## 9. Permission posture
 
@@ -237,6 +299,9 @@ This is **`mega-mind`'s posture** — the one that matters for the PM. The headl
 
 ## 10. Degrade gracefully
 
-Missing CE → skip the CE-provided steps and say so. Missing gstack → skip `/autoplan` (mega-plan) and say so.
-Missing alternate model → solo review. Missing in-Chrome tool → non-image evidence + surface. The conductor
-always runs with what's present and reports what's absent.
+Missing optional CE → skip the CE-provided steps and say so. Missing optional gstack → skip `/autoplan`
+(`mega-plan`) and say so. This does **not** override a resolved required-provider gate: an explicitly requested
+missing CLI or a selected spawned launch whose real probe fails must stop rather than silently downgrade.
+Missing **default optional opposite provider** → surfaced solo review; an explicitly selected provider never
+downgrades. Missing in-Chrome tool → non-image evidence + surface. The conductor runs with what's present unless
+a resolved hard gate fails.

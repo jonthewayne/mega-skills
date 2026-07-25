@@ -191,13 +191,15 @@ and this is where Codex wins:
 
 | | **Claude worker** | **Codex worker** |
 |---|---|---|
-| Nudge mechanism | `mcp__ccd_session_mgmt__send_message` (target = the worker's session id) | `codex exec resume <uuid> "<nudge>"` (or app-server `turn/steer` on a live session under the `codex remote-control` daemon) |
+| Nudge mechanism | `mcp__ccd_session_mgmt__send_message` (target = the worker's session id) | The subscription-only `"$CODEX_BIN" exec resume <uuid> "<nudge>"` wrapper below (or app-server `turn/steer` on a live session under the `codex remote-control` daemon) |
 | Human gate? | **Always confirms** (and is *disabled* in auto/bypass mode) — by design | **Programmatic — no gate** → the PM nudges autonomously |
 | Approve remotely? | **Verified working (2026-06-26):** the confirmation renders on the **mobile app** and is approvable from the phone; the message delivers. (Needs Remote Control on; `inputNeededNotifEnabled` for the push.) → **you approve each nudge from your pocket.** | The worker surfaces blockers to ChatGPT-mobile and you continue remotely — also closes the loop. |
 
 > **Codex nudge — resume vs. steer (verified against the app-server protocol, 2026-06-27).** There are two
 > mechanisms, by worker state:
-> - **Idle / stalled worker (the common nudge case): `codex exec resume <uuid> "<nudge>"`.** This maps to the
+> - **Idle / stalled worker (the common nudge case):** after the demand-driven probe, run
+>   `env -u OPENAI_API_KEY -u OPENAI_BASE_URL "$CODEX_BIN" exec resume <uuid> -c model_provider=openai "<nudge>"`.
+>   This maps to the
 >   protocol's `thread/resume`, which **continues the same thread — it does NOT fork** (a running thread is
 >   *rejoined*; an idle one is loaded-from-disk and continued — same thread id, same rollout file, so the PM's
 >   off-disk watch keeps working). `thread/fork` is a *separate* method (`codex fork`) that makes a new thread, so
@@ -329,11 +331,21 @@ your say-so):**
 
 Neither is required — the PM is fully functional read-only, reporting into its own thread.
 
-## The one true-unattended escape hatch (kept, one line)
+## The one true-unattended escape hatch
 
 If you genuinely must walk **away from the machine entirely** (no interactive session to watch), the lone
-fully-unattended path is still a **headless** worker: `claude -p --resume <id> "<nudge>"` /
-`codex exec resume <uuid> "<nudge>"`. That carries all the headless friction this redesign removed (permission
-posture, env divergence, an unverified headless-browser gate, and a real permission-stall failure mode where a
-`default`-mode worker spins on denied prompts) — so it's the rare-case escape hatch, not the model. The PM above
-is the default.
+fully-unattended path is still a **headless** worker. After the matching demand-driven probe, invoke the resolved
+binary with the same subscription-only wrapper:
+
+```bash
+env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN -u ANTHROPIC_BASE_URL \
+  -u CLAUDE_CODE_USE_BEDROCK -u CLAUDE_CODE_USE_MANTLE -u CLAUDE_CODE_USE_VERTEX \
+  -u CLAUDE_CODE_USE_FOUNDRY -u CLAUDE_CODE_USE_ANTHROPIC_AWS \
+  "$CLAUDE_BIN" -p --resume <id> "<nudge>"
+env -u OPENAI_API_KEY -u OPENAI_BASE_URL \
+  "$CODEX_BIN" exec resume <uuid> -c model_provider=openai "<nudge>"
+```
+
+That carries all the headless friction this redesign removed (permission posture, env divergence, an unverified
+headless-browser gate, and a real permission-stall failure mode where a `default`-mode worker spins on denied
+prompts) — so it's the rare-case escape hatch, not the model. The PM above is the default.
