@@ -123,8 +123,44 @@ plumbing (Phase 1) works under Codex, everything downstream is high-confidence.
 - [ ] **Light path:** `mega-auto "<small bug>"` → size=light → worktree → build → review → PR to `dev` (no plan,
       review still runs).
 - [ ] **Full path:** `mega-auto "<small feature>"` → plan → plan-review → build → review → PR.
-- [ ] Never targets `main`; opens a PR (doesn't merge); a genuine-decision task **parks** (comment + label), no prompt.
-- **Pass:** both paths produce a PR to `dev`, worktree isolated, auto-mode silent.
+- [ ] **Initial lifecycle boundary + run record:** never targets `main`; opens a PR without merging; retains the
+      feature worktree + local feature branch; and persists the exact PR/repo, source checkout, reviewed feature
+      commit, branch, worktree, integration branch, seed manifest, run-owned processes, and
+      `cleanup_status: retained`. A genuine-decision task **parks** (comment + label), no prompt.
+- [ ] **Clean merge-only continuation:** from a clean retained worktree, say "merge it." It resolves only from the
+      run record, merges into remote `dev` with feature ancestry preserved, re-reads the PR as `MERGED`, proves
+      the feature commit is reachable from `origin/dev`, runs `git pull --ff-only origin dev`, proves local
+      `dev == origin/dev`, performs a read-only cleanup preflight, and asks the documented cleanup question.
+      Answer yes: only recorded run-owned processes + unchanged seed paths are removed, then the registered
+      secondary worktree and `git branch -d` branch disappear; primary checkout and `dev` remain untouched;
+      status becomes `cleanup_complete`.
+- [ ] **Declined cleanup:** repeat merge-only and answer no. Remote/local `dev` are synchronized, the worktree and
+      branch both remain, no process/file is deleted, and status becomes `cleanup_pending` with reason
+      `declined`. A later "clean it up" reruns the full preflight rather than trusting the earlier result.
+- [ ] **Dirty worktree fail-closed:** test a tracked modification, an untracked non-ignored file, and a repo stash
+      (separately). Landing may complete, but cleanup reports the exact blocker, preserves worktree/branch and
+      every file, stops no process, and records `cleanup_blocked`; no `worktree --force` or `branch -D`.
+- [ ] **Modified/unrecorded ignored seed fail-closed:** edit a seeded `.env`, add a new ignored file beneath a
+      seeded dependency directory, and add an ignored path absent from the manifest (separately). Each changes
+      the fingerprint/inventory, so cleanup deletes nothing and records `cleanup_blocked`.
+- [ ] **Unmerged/mismatched PR fail-closed:** ask only to clean before merge, and separately tamper the run record
+      PR/base/head mapping. It never guesses, never deletes, never targets `main`, and reports the missing merge
+      or identity proof. A repo that permits only squash/rebase cannot pass feature-commit reachability and
+      retains the worktree.
+- [ ] **Explicit "merge and clean up":** landing still performs remote confirmation, local `--ff-only` sync, and
+      a fresh cleanup preflight, then cleans without a redundant confirmation prompt. Any failed check revokes
+      the authorization for that attempt.
+- [ ] **Unattended/headless merge-only:** merges and verifies remote `dev`, fast-forward-only updates local `dev`,
+      runs the read-only preflight, never blocks for deletion confirmation, retains worktree/branch, and reports
+      `cleanup_pending`. An explicit unattended "merge and clean up" may clean only after the same preflight.
+- [ ] **Interrupted cleanup resume + empty seeds:** interrupt after the registered worktree is removed but before
+      `branch -d`. The pre-mutation `cleanup_in_progress` checkpoint lets a later continuation re-prove the exact
+      merged PR, ancestry, and local/remote `dev` equality, then delete only the already-merged retained branch
+      with `branch -d`; it never repeats process/file/worktree deletion and finishes `cleanup_complete`. The same
+      missing-worktree shape under `retained`/`cleanup_pending` remains blocked. Separately, an empty approved
+      seed-path list skips `git clean` entirely; it never executes `git clean -dfX --` without pathspecs.
+- **Pass:** both initial paths produce a retained, resumable PR to `dev`; every landing synchronizes remote→local
+  before offering cleanup; deletion occurs only with explicit authorization and a passing fresh preflight.
 
 ## Phase 4 — Board adapter + fizzy (uses your key)
 - [ ] **Discover the real fizzy API** with the key — list tasks, read status/labels, comment, close/move. (Turns

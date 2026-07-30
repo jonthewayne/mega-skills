@@ -48,8 +48,10 @@ multiple are given. For pure working-tree/`base:` review with no plan, there's n
 **`worktree` flag →** run `references/worktree.md` (shared, identical to `mega-build`'s copy) **after the
 freshness gate, before the review loop.** For `mega-review` the slice work is **review-only** (no build step),
 but the orchestrator/slice split, the **pre-build backend gate (§6, fires before seeding envs / dev servers /
-migrations)**, the branch-from/PR-to `integration-target` (`dev`, never `main`) rule, and the deliberate teardown
-(§7c) all apply unchanged. **One orchestrator per plan** (from the home repo's feature-branch worktree, owning
+migrations)**, the branch-from/PR-to `integration-target` (`dev`, never `main`) rule, and the two-phase
+landing/confirmed-cleanup lifecycle (§7c–§7e) all apply unchanged. `auto pr` opens the PR and retains the
+worktree; a later explicit continuation merges + fast-forward-only updates local integration before cleanup is
+separately authorized. **One orchestrator per plan** (from the home repo's feature-branch worktree, owning
 `Status`/`-log.md`/doc-currency on-branch); **repo-slice workers run the review loop for their repo's files only**
 in `slice:<repo>` mode (no plan `Status` / shared `-log.md` / plan-level doc-currency / autonomous commit/PR).
 Create-time-only degrade to in-place; external (non-repo) plan path rejected; same-repo contention warned.

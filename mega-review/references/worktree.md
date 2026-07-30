@@ -1,8 +1,11 @@
-# Shared module: Worktree-per-plan orchestration (opt-in; `worktree` flag)
+# Shared module: Worktree creation → PR → resumable landing → confirmed cleanup
 
-Runs **only when the `worktree` flag is set** on `mega-build` / `mega-review`. It spins up a fresh feature
-branch **in a git worktree that feels exactly like the main repo** (nothing missing, no manual setup), builds in
-it, merges each repo back to its own integration branch, and tears down in one deliberate step. It is
+Runs when worktree mode is active: the **`worktree` flag** on `mega-build` / `mega-review`, and by default on
+`mega-auto` unless `no-worktree` was requested. It spins up a fresh feature branch **in a git worktree that feels
+exactly like the main repo** (nothing missing, no manual setup), builds in it, opens a PR, retains the worktree,
+and records enough state for a later explicit landing/cleanup continuation.
+That continuation merges each repo back to its own integration branch, fast-forwards the local integration
+checkout, and offers cleanup as a separate destructive action. It is
 **workspace-aware**: from a multi-repo workspace root, given a plan, it creates a worktree for **each repo the
 plan touches** (any nested repos — e.g. `api`/`client`/`db` — **and/or** the workspace root repo), builds in
 them, and lands each on its own repo's integration branch — while the plan doc stays put as the anchor.
@@ -10,12 +13,12 @@ them, and lands each on its own repo's integration branch — while the plan doc
 **Default (no flag) stays branch-in-place** (`feat/<slug>` in the main checkout, `plan-selection.md` →
 "Working branch"). This module is the opt-in for "keep using main while it builds" and "run multiple repo/plan
 builds in parallel without collisions." It is the most platform-specific, highest-risk code in the pack — hence
-its own module, its own lifecycle (teardown is a **separate, deliberate** event after merge), and a conservative
-"stop and ask" posture at every ambiguity.
+its own module, its own lifecycle (initial PR creation, later landing, then separately-authorized cleanup), and a
+conservative "stop and ask" posture at every ambiguity.
 
 > **This module carries an authority the rest of the pack doesn't: it can delete on-disk work.** Teardown and
 > seeding both touch untracked/ignored files. Every destructive step here is **preview-then-confirm**, and any
-> ambiguity is a **STOP**, never a `--force`. Read §7 (teardown) as carefully as §2 (create).
+> ambiguity is a **STOP**, never a `--force`. Read §7 (landing/cleanup) as carefully as §2 (create).
 
 ---
 
@@ -254,21 +257,65 @@ mid-build* — after the review/e2e budget is spent.
   the **manifest/lockfile**, OR the repo has **native modules / postinstall scripts.**
 - **Otherwise CoW-clone** the existing dep tree for speed (probe-then-fall-back, same as §5b).
 
-### §5d. Record a **seed manifest** — the safety spine for teardown + secret assertion
+### §5d. Record a **seed manifest** — the safety spine for cleanup + secret assertion
 
-As you seed, **record a per-worktree manifest** of exactly what this module put there — every env/config file
-(with its **source path + a content checksum/mtime**) and every dependency dir. Persist it in the run's `-log.md`
-(in the home worktree, §4a). This manifest is **not bookkeeping — it's the safety guard** two later steps depend
-on, and it's the *only* thing that distinguishes "a seed we created and may delete" from "a file that was already
+As you seed, **record a per-worktree manifest** of exactly what this module put there. Persist it in the run
+record (§5e; plan runs also mirror it in the `-log.md` inside the home worktree, §4a). Each manifest entry carries:
+
+- the worktree-relative path and kind (`file` / `symlink` / `directory`);
+- the source path;
+- a content fingerprint captured **after** seeding (SHA-256 for a file, link-target hash for a symlink, or a
+  deterministic sorted tree fingerprint for a directory); and
+- whether the path may contain secrets (for the timed pre-landing assertion).
+
+An mtime alone is not an identity check. A seeded dependency directory is one manifest root, but its tree
+fingerprint must cover every descendant path, type, and content hash, so a new/edited ignored file inside it
+changes the fingerprint. This manifest is **not bookkeeping — it's the safety guard** two later steps depend on,
+and it's the *only* thing that distinguishes "a seed we created and may delete" from "a file that was already
 here / a human made":
 
-- **Teardown (§7c)** deletes **only** manifest paths — never a blanket `clean -dfX` of *all* ignored files (an
+- **Cleanup (§7e)** deletes **only unchanged manifest paths** — never a blanket `clean -dfX` of *all* ignored files (an
   ignored path the module didn't seed may be precious).
 - **The pre-commit secret assertion (§7b)** re-checks the manifest's secret paths are still gitignored before any
   push/PR.
 
-An ignored path present at teardown that is **not** in the manifest, or a seeded file whose checksum **changed**
-since seeding, is treated as **possibly-real work → STOP** (§7c).
+An ignored path present at cleanup that is **not** covered by the manifest, or a seeded root whose fingerprint
+changed since seeding, is treated as **possibly-real work → STOP** (§7d–§7e).
+
+### §5e. Persist the resumable lifecycle run record
+
+Before the initial run reports success, persist one canonical lifecycle record for every repo descriptor. The
+plan's `-log.md` is the repo-side mirror when a plan exists; the final task/thread run record is canonical for
+post-PR state because it can be updated after the PR has merged without dirtying local `dev`. A planless/light
+run still gets this final task/thread record. Record its locator in the final response and source-task update so
+a later thread can retrieve it rather than infer from branch names.
+
+```yaml
+run_id: <stable id>
+repo: <owner/name or remote URL>
+source_path: <primary checkout>
+worktree_path: <retained feature worktree>
+feature_branch: feat/<slug>
+feature_commit: <reviewed feature SHA>
+integration_branch: dev
+pr: {number: <n>, url: <url>, state: OPEN|MERGED}
+seed_manifest: <inline entries or exact log section>
+run_processes:
+  - {kind: dev-server|tunnel, pid: <pid>, started_at: <time>, command_fingerprint: <hash>, port: <n>}
+cleanup_status: retained|cleanup_pending|cleanup_in_progress|cleanup_blocked|cleanup_complete
+cleanup_reason: <optional>
+```
+
+One lifecycle record describes one PR/repo descriptor. A multi-repo run therefore has a record set whose entries
+share the stable `run_id`; it does not collapse several PRs into one ambiguous record.
+
+Do not put secret values or secret-bearing command arguments in the record. Update it after each transition:
+PR opened (`OPEN`) → `retained`; PR merged (`MERGED`) plus merge-only/declined/headless →
+`cleanup_pending`; authorized cleanup before its first mutation → `cleanup_in_progress`; failed preflight or
+partial cleanup requiring intervention → `cleanup_blocked`; successful removal → `cleanup_complete`. If the
+repo-side mirror has already merged, append
+the post-merge transition to the canonical source-task/thread record — **never edit or commit directly on
+`dev` merely to update lifecycle bookkeeping.**
 
 ---
 
@@ -302,7 +349,7 @@ user's explicit confirm, or after they point the worktree at an isolated/local b
 
 ---
 
-## §7. Merge-back + teardown
+## §7. Initial PR → resumable landing → separately-authorized cleanup
 
 ### §7a. Don't confuse the Baseline base with the integration target
 
@@ -324,10 +371,10 @@ convention from `finalize.md`: `dev`, never `main`** (an invariant this module m
     **branch-in-place** way (no `worktree` flag) and landing it manually. Worktree mode does **not** relax the
     invariant to accommodate a `main`-only repo; it stops and hands the choice back.
 
-### §7b. Landing (a worktree is the same repo, another branch — commits are already shared)
+### §7b. Initial run: commit, push, open the PR, and retain the worktree
 
 A worktree is the **same repo, another branch checked out elsewhere** — commits land in the shared object store
-**immediately** (verified live), so there is **no "sync from the worktree" step.** Land each repo independently,
+**immediately** (verified live), so there is **no "sync from the worktree" step.** Finalize each repo independently,
 using the descriptor (`<source_path>` for repo-level, `<worktree_path>` for worktree-level — so `workspace`,
 source = `<ROOT>`, works too):
 
@@ -343,68 +390,185 @@ source = `<ROOT>`, works too):
 > from the seed-time "assert they're gitignored" (§Risks) — it re-checks at *landing* time, catching a mid-run
 > `.gitignore` change.
 
-- **PR flow** (the landing method **only when `auto pr` is requested**; default `mega-build` stays uncommitted):
-  from the worktree `git push -u origin feat/<slug>` → open PR → the repo's `integration-target` → merge on
-  GitHub → `git -C <source_path> checkout <target> && git -C <source_path> pull`.
+- **PR flow** (only when `auto pr` is requested; default `mega-build` stays uncommitted): from the worktree,
+  commit → `git push -u origin feat/<slug>` → open the PR to the repo's `integration-target`.
+- Capture the reviewed feature commit, PR number/URL, exact branch/worktree/source/integration paths, seed
+  manifest, and `cleanup_status: retained` in the lifecycle run record (§5e).
+- **STOP after the PR is open. Retain the feature worktree and local feature branch.** The initial run never
+  merges the PR, updates local `dev`, removes the worktree, or deletes the branch.
 - **Local merge:** `git -C <source_path> checkout <target> && git -C <source_path> merge feat/<slug>` (the branch
-  is already local — no push). Merge *into* the target from the source checkout; git refuses the **same branch**
-  checked out in two worktrees (that's why you merge from the source checkout, not the worktree).
+  is already local — no push). This remains an explicitly-requested non-PR path for interactive
+  `mega-build`/`mega-review`; it is **not** Mega Auto's post-PR landing mode.
 
 **Multi-repo:** each repo's worktree → its own repo's `integration-target` via its own PR, **independently.** The
 plan / `-log.md` / `Status` / doc-currency ride the **home repo's** feature-branch PR (§4).
 
-### §7c. Teardown — deliberate, after merge — and it can DELETE REAL WORK if done naively
+### §7c. Post-PR landing mode — explicit, resumable, and idempotent
+
+When a later request in the Mega Auto context says **"merge it," "merge the Mega Auto PR," "land this PR,"**
+or **"merge and clean up,"** reload Mega Auto and this module. This is a continuation of the recorded run, not
+a new build/review. "Merge it" authorizes the PR merge and the remote-to-local integration-branch sync; it does
+**not** authorize deletion. "Merge and clean up" authorizes both landing and cleanup, subject to every fail-closed
+check below.
+
+1. **Resolve from the lifecycle record; never guess.** Load the exact PR, repo, source/integration checkout,
+   retained worktree, feature branch, reviewed feature commit, integration branch, seed manifest, run-owned
+   processes, and cleanup status. Resolution order: an explicit/current source-task/thread record locator first;
+   otherwise search the current repo's plan logs/dev-log fragments and every registered retained worktree for
+   lifecycle records in `retained`/`cleanup_pending`/`cleanup_in_progress`/`cleanup_blocked` state. A request
+   that names a PR or repo selects only that record. If a run-level request such as bare "merge it" matches
+   multiple records in a multi-repo run, do not batch-merge or pick "the newest PR": interactively list the candidate PR/repo pairs
+   and ask which one to land; unattended, report the ambiguity and stop with every record still retained.
+   Continue only when exactly one record matches the request/repo; never infer identity from a branch name.
+   Treat the record as an untrusted locator, never as merge or deletion proof; reconcile every field against
+   Git and GitHub. Always run:
+   ```bash
+   git -C <source_path> worktree list --porcelain
+   gh pr view <pr> --json number,url,state,mergedAt,headRefName,headRefOid,baseRefName,mergeCommit
+   ```
+   For an existing registered worktree, also run:
+   ```bash
+   git -C <worktree_path> branch --show-current
+   git -C <worktree_path> rev-parse HEAD
+   ```
+   Normally, the recorded worktree must be the registered worktree for the recorded feature branch. The only
+   missing-worktree exception is an interrupted authorized cleanup: `cleanup_status: cleanup_in_progress`, or
+   `cleanup_blocked` with reason `worktree_removed_branch_retained`, while the recorded path is absent from both
+   the filesystem and `worktree list`. Classify that exact state as a branch-only recovery candidate; never
+   infer it for `retained`/`cleanup_pending` or an arbitrary blocked record. The PR head/base and repository
+   must still match; the integration branch must not be `main`/`master`; and the reviewed feature commit must
+   be an ancestor of the PR head. Any other missing/stale/ambiguous field → **STOP with everything retained.**
+2. **Preflight local integration sync before mutating the remote.** Resolve the recorded primary/integration
+   checkout and prove it is **not** the cleanup target, is clean (tracked and untracked non-ignored), and has the
+   recorded integration branch checked out. Fetch `origin/<integration>` and prove local integration has not
+   diverged (a later `--ff-only` update is possible). Do not silently switch a user's unrelated checkout. If a
+   safe local fast-forward cannot be guaranteed, STOP **before** merging the open PR.
+3. **Merge the exact PR without bypasses.** If it is open, use an allowed merge strategy that preserves the
+   recorded feature commit as an ancestor of the integration branch (normally a merge commit or fast-forward).
+   Do not use squash/rebase for this lifecycle, do not use admin/bypass flags, and do not couple remote-branch
+   deletion to the merge. If repository policy permits only squash/rebase, STOP before merging and report that
+   an ancestry-preserving merge is unavailable; retain the PR, worktree, and branch. If the PR is already
+   merged, treat this step as an idempotent resume and continue to verification.
+4. **Confirm the remote result.** Re-read the PR and fetch the integration branch. Require PR state `MERGED`,
+   the expected base/repo, a non-null merge time, and:
+   ```bash
+   git -C <source_path> merge-base --is-ancestor <feature_commit> origin/<integration>
+   ```
+   A merge response alone is not proof. If the feature commit is not reachable (including a pre-existing
+   squash/rebase merge), retain the worktree and block cleanup.
+5. **Fast-forward local integration.** From the clean recorded integration checkout:
+   ```bash
+   git -C <source_path> pull --ff-only origin <integration>
+   ```
+   Then require local `<integration>` equals `origin/<integration>` and record the resulting SHA. An ordinary
+   retained-worktree path only then runs the read-only cleanup preflight (§7d). A branch-only recovery candidate
+   instead proceeds only to §7e step 6 after the same remote/local proofs; it must not repeat process, seed, or
+   worktree deletion. If the pull or equality check fails after the remote merge, report the partial state
+   explicitly (`remote merged; local sync blocked`) and do not clean up.
+6. **Offer or perform cleanup.** A branch-only recovery candidate has the persisted authorization checkpoint and
+   proceeds only to §7e step 6 without asking again. Otherwise, if the original request explicitly included
+   cleanup, proceed directly to §7e after a passing preflight. For merge-only requests in an interactive
+   session, ask the exact prompt in §7d. In unattended/headless mode, never wait for that confirmation: retain
+   the worktree/branch, set `cleanup_status: cleanup_pending`, report it, and return successfully from the
+   landing continuation.
+
+### §7d. Read-only cleanup preflight + authorization
+
+Cleanup can delete ignored runtime state, so the preflight itself performs **no deletion and stops no process.**
+Run it after remote merge confirmation and local integration sync, and rerun it immediately before cleanup:
+
+1. **Protect identity and ancestry.** The target must be a registered secondary worktree, never the primary
+   checkout. Its branch must be the recorded feature branch, never `dev`/the integration branch, `main`, or
+   `master`. Require the PR merged proof and feature-commit reachability from both remote and updated local
+   integration.
+2. **Require a completely clean feature worktree except unchanged manifest seeds.**
+   ```bash
+   git -C <worktree_path> status --porcelain --untracked-files=all
+   git -C <worktree_path> ls-files --others --exclude-standard
+   git -C <source_path> stash list
+   ```
+   The first two outputs must be empty: no tracked changes and no untracked non-ignored files. Treat any stash in
+   the shared repository as ambiguous and STOP; Git stashes are repo-wide and are not reliably attributable to
+   one worktree after the fact.
+3. **Inventory ignored files without deleting them.**
+   ```bash
+   git -C <worktree_path> status --ignored --porcelain
+   git -C <worktree_path> clean -dnX
+   ```
+   Every ignored path must be covered by one seed-manifest root, and every current file/symlink/directory
+   fingerprint must exactly match its post-seed fingerprint. An unrecorded ignored path, missing manifest, or
+   modified/new file beneath a seeded directory → `cleanup_blocked`; preserve everything.
+4. **Reconcile run-owned processes.** Enumerate processes that reference the worktree or its recorded ports.
+   A process is eligible to stop only when its PID, start time, kind, and command fingerprint match a
+   `run_processes` entry. Any unrecorded/mismatched process using the worktree/port is a blocker. Never kill a
+   process merely because it owns the same port or mentions the same path.
+5. **Return a structured result.** `ready` lists the exact run-owned processes and unchanged seed roots that
+   would be removed; `blocked` lists every reason and changes nothing.
+
+For a ready, merge-only interactive continuation, proactively ask:
+
+> PR #X is merged into dev, and local dev is updated to `<sha>`. The retained feature worktree `<path>` and
+> merged local branch `<branch>` are ready for cleanup. Would you like me to safely remove them now?
+
+Yes authorizes §7e. No (or any non-authorization) retains both and records
+`cleanup_status: cleanup_pending` with reason `declined`. Do not ask redundantly when the original request was
+"merge and clean up." A later "clean it up" resumes here, re-runs the whole preflight, and counts as cleanup
+authorization.
+
+### §7e. Authorized cleanup — and it can DELETE REAL WORK if done naively
 
 §5 seeds *gitignored* env/dep files, so the worktree has untracked/ignored content and `git worktree remove`
-refuses (dirty tree — tracked **or** untracked/ignored — unless `--force`). **The footgun:** `status -uno` hides
-an **untracked-but-not-gitignored** file (a new source/test file a slice worker wrote but never committed), so a
-naive "looks safe" check + `--force` would **delete real work**; and `git clean -dX` deletes ignored files with
-**no preview** (a user's valuable local artifact vanishes). Safe sequence — **never skip a step, never `--force`
-around a dirty tree:**
+refuses while that content exists. **The footgun:** `status -uno` hides an **untracked-but-not-gitignored** file
+(a new source/test file a slice worker wrote but never committed), so a naive cleanup could **delete real work**;
+and `git clean -dX` deletes ignored files with **no preview**. Safe sequence — **never skip a step and never use
+force to get around a dirty tree:**
 
-1. **Full safety check — count untracked *non-ignored* files.**
+1. **Re-run §7d immediately** to close the confirmation-to-deletion race. Any changed result revokes
+   authorization for this attempt and stops. Before the first mutation, persist
+   `cleanup_status: cleanup_in_progress`; this is the authorization checkpoint used only for safe interrupted
+   cleanup recovery.
+2. **Stop only processes created by this run.** For each preflight-approved `run_processes` entry, re-check PID,
+   start time, and command fingerprint, then request a graceful stop and verify exit. If identity changed or a
+   process will not stop safely, preserve the worktree. Never stop unrelated servers/tunnels and never infer
+   ownership from a port alone.
+3. **Remove only unchanged manifest seeds.** After processes stop and immediately before deletion, regenerate
+   the ignored inventory and fingerprints; any difference from the approved preflight stops with nothing
+   deleted. Use exact, quoted pathspecs from that still-matching manifest:
    ```bash
-   git -C <worktree_path> status --porcelain --untracked-files=all   # must be EMPTY (see note)
-   git -C <worktree_path> ls-files --others --exclude-standard        # must be EMPTY (the definitive check)
-   ```
-   **Note on the first command:** `status --porcelain --untracked-files=all` shows tracked changes **and**
-   untracked *non-ignored* files, but **not** ignored files (those need `--ignored`). So on a cleanly-seeded
-   worktree — whose only extra content is the *ignored* seeds — it shows **nothing**; it must be **empty.** The
-   *definitive* non-ignored test is the second command (`ls-files --others --exclude-standard` empty). Also
-   confirm: branch is merged/pushed, **no tracked changes**, **no stashes**. **Any untracked non-ignored file →
-   STOP and surface it** (it is likely real work) — never force through.
-2. **Reconcile the ignored files against the seed manifest (§5d) — do NOT blanket-delete all ignored files.**
-   `X`-scoped clean removes **every** ignored file, but not every ignored file is a *seed* — a slice worker or the
-   user may have created a **precious ignored** artifact (a hand-edited `.env.local`, a `tmp/manual-export.csv`
-   under an ignored dir), or edited a seeded env in place. So:
-   ```bash
-   git -C <worktree_path> clean -dnX     # DRY-RUN — list every ignored path that WOULD be deleted (no -f needed)
-   ```
-   Compare the preview against the **seed manifest (§5d)**:
-   - **Every previewed path is a manifest seed, unmodified since seeding** (checksum matches) → safe to remove.
-   - **Any previewed ignored path NOT in the manifest, OR a seeded file whose checksum CHANGED** → **STOP and
-     surface it** (it's possibly real work / a deliberate local edit) — do **not** delete it.
-   Then remove **only the approved seed paths** — prefer targeted deletion of the manifest paths over a blanket
-   sweep:
-   ```bash
-   # targeted (preferred): remove exactly the manifest seed paths that matched clean
    git -C <worktree_path> clean -dfX -- <manifest-seed-path>...
-   # (a bare `clean -dfX` is acceptable ONLY when the preview == the manifest exactly, nothing extra)
    ```
-   **The `-f` is required for the real deletion** — git's `clean.requireForce` defaults to `true`, so `clean -dX`
-   *without* `-f` **refuses** ("neither -i, -n, nor -f given"); the dry-run (`-dnX`) is exempt. `-f` is safe here
-   only because it's reached **after** step 1 (no untracked non-ignored work) **and** this manifest reconciliation
-   (no un-tracked precious ignored file, no modified seed).
-3. **Remove the worktree + branch:**
+   If the approved pathspec list is empty, skip this command entirely. A bare `clean -dfX` — including
+   `clean -dfX --` with no pathspecs — is forbidden. The `-f` here authorizes Git to delete only the explicit,
+   unchanged manifest pathspecs; it is never a blanket override.
+4. **Re-check the worktree is now completely empty of changes/extra files**, then remove it without
+   `worktree --force`, delete the merged local feature branch with safe deletion only, and prune stale metadata:
    ```bash
-   git -C <source_path> worktree remove <worktree_path>   # add --force ONLY after step 1 passed clean
-   git -C <source_path> branch -d feat/<slug>
-   git -C <source_path> worktree prune                    # if a dir was hand-rm'd
+   git -C <source_path> worktree remove <worktree_path>
+   git -C <source_path> branch -d <feature_branch>
+   git -C <source_path> worktree prune
    ```
+   Immediately after `worktree remove` succeeds, persist `cleanup_status: cleanup_in_progress` with reason
+   `worktree_removed_branch_retained` before attempting branch deletion. This makes a crash in that gap
+   recoverable.
+   **Never use `git branch -D`.** If `branch -d` refuses, keep the branch, record `cleanup_blocked` with reason
+   `worktree_removed_branch_retained` plus the exact Git error, and report the blocker; do not reinterpret or
+   override Git's reachability check.
+5. Verify the registered worktree and local feature branch are gone, local integration still equals
+   `origin/<integration>`, then record `cleanup_status: cleanup_complete`. If any step fails, record
+   `cleanup_blocked` with the exact remaining artifacts.
+6. **Recover an interrupted cleanup without broadening deletion authority.** Enter this path only for the exact
+   branch-only recovery candidate defined in §7c step 1, after §7c steps 2–5 have re-proved the PR, ancestry,
+   and local/remote integration equality. Require the recorded worktree path to be absent from both the
+   filesystem and `worktree list`; require the remaining local branch, if present, to equal the recorded feature
+   branch, to be neither protected nor checked out, and to be fully reachable from local integration. Do not
+   stop processes, run `git clean`, or remove any path in this recovery. If the branch remains, run only
+   `git -C <source_path> branch -d <feature_branch>`; if it is already absent, treat that as idempotent. Prune,
+   re-verify the worktree and branch are absent and local integration still equals origin, then record
+   `cleanup_complete`. Any mismatch records `cleanup_blocked` and preserves every remaining artifact.
 
-`worktree remove --force` is reachable **only after step 1 passes clean** — never as a way *around* a dirty tree.
-
-**A PR/merge does NOT auto-remove the worktree** — teardown is always its own explicit, deliberate step.
+**A PR merge never auto-removes the worktree.** Cleanup occurs only after explicit authorization and a fresh
+passing preflight. In unattended/headless merge-only continuations, the terminal state is always
+`cleanup_pending`, never a blocking prompt.
 
 ---
 
@@ -423,7 +587,7 @@ the log and double-writing the plan. Instead:
   explicit internal mode — `slice:<repo>`** (orchestrator-set, *not* a user-facing flag). It runs implement +
   tests + the cross-model review loop + e2e **for that repo's files only**, and **disables the plan-owning
   steps**: no plan `Status`, no shared `-log.md` write, no plan-level doc-currency, **no autonomous commit/PR
-  decision** (it returns a summary + its branch state **+ its decision-ledger entries** — the slice's untracked `.mega/decisions.md`, which the slice removes before teardown; the **orchestrator appends those entries, slice-prefixed (`api:D1`), to the home repo's `-log.md` ledger** so they ride the home PR; the orchestrator decides commit/PR). Its **cwd is
+  decision** (it returns a summary + its branch state **+ its decision-ledger entries** — the slice's untracked `.mega/decisions.md`, which the slice removes before initial finalization; the **orchestrator appends those entries, slice-prefixed (`api:D1`), to the home repo's `-log.md` ledger** so they ride the home PR; the orchestrator decides commit/PR). Its **cwd is
   `<worktree_path>`** (§3 constraint). Per-repo feature docs it may write land in its own worktree/PR; the shared
   plan artifacts it never touches.
 - **Default is sequential** — the orchestrator drives each slice in turn (simplest, no coordination hazard).
@@ -439,15 +603,18 @@ workers → **one PM sees them as one project** (the native session picker can't
 
 ## §9. Guardrails (worktree mode)
 
-- **Every destructive step is preview-then-confirm; every ambiguity is a STOP, never `--force`.** (Teardown §7c,
-  seeding §5, contention §2b.)
+- **Every destructive step is preview-then-confirm; every ambiguity is a STOP, never `--force`.** (Cleanup
+  §7d–§7e, seeding §5, contention §2b.)
 - **Branch-from and PR-to are both the `integration-target` (`dev`; never `main`)** — no `dev` → STOP (§6/§7a).
 - **The pre-build backend gate fires before any backend contact**, keyed on capability not plan file-intent (§6).
 - **Degrade to in-place only in the pre-home-mutation window**, loudly; once the home worktree is written, a
   failure STOPS + preserves — never a silent retarget (§0/§4a).
-- **A seed manifest (§5d) is the safety spine:** teardown deletes **only** manifest paths (STOP on any non-seed
-  ignored file or a modified seed — never a blanket `clean -dfX`, §7c), and a **timed pre-landing assertion**
+- **A seed manifest (§5d) is the safety spine:** cleanup deletes **only unchanged** manifest paths (STOP on any
+  non-seed ignored file or a modified seed — never a blanket `clean -dfX`, §7d–§7e), and a **timed
+  pre-landing assertion**
   re-checks each seeded secret is still ignored + untracked before any commit/push (§7b).
+- **Initial PR creation always retains the worktree.** Only an explicit post-PR landing request may merge; only
+  explicit cleanup authorization may delete. Merge-only headless runs finish `cleanup_pending` (§7c–§7e).
 - **Resume re-checks the backend gate + running processes** — a reused worktree may have a live dev server on the
   seeded remote env (§2b/§6).
 - **Reject an external (non-repo) plan path** in worktree mode (§2a).
@@ -459,8 +626,8 @@ workers → **one PM sees them as one project** (the native session picker can't
 - **Secret sprawl.** Seeding copies `.env*` / `.dev.vars` / `.claude/settings.local.json` / tooling config into
   more on-disk locations (worse with a *visible* sibling container). Controls: **enumerate + log exactly what was
   copied**, **preserve restrictive perms** (`chmod` to match source), **assert they're gitignored in the
-  worktree**, a per-file **opt-out**, and teardown's `clean -dfX` removes them.
+  worktree**, a per-file **opt-out**, and authorized cleanup removes only unchanged manifest paths.
 - **Disk from N dependency trees.** A dep-touching multi-repo plan does a real clean install per worktree = real
   disk. Mitigations: prefer the CoW clone where safe (§5c), rely on the package manager's shared cache, and a
   **size heads-up + orphan cleanup** — `git -C <source_path> worktree prune` + a "you have N stale worktrees
-  consuming X" report for abandoned/failed runs (teardown can't be the only cleanup path).
+  consuming X" report for abandoned/failed runs (confirmed cleanup can't be the only cleanup path).

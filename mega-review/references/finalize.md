@@ -186,6 +186,11 @@ Bring **every** related doc current to the final code (a Codex/reviewer doc-veri
   fragments, newest on top) — never by each parallel run. Path is configurable (defaults `docs/dev-log.d/` +
   `docs/DEV-LOG.md`); create the dir on first use. This runs on **every** finalize (hand or auto), so the log
   doubles as a general development activity journal, not just an overnight artifact.
+- **Worktree lifecycle mirror.** For a worktree run, include the stable run ID plus the repo, source/integration
+  checkout, feature branch + reviewed commit, retained worktree path, integration branch, seed-manifest section,
+  and current cleanup status in the plan log (or the dev-log fragment for a planless run). This repo-side mirror
+  is the pre-PR identity record; the final source-task/thread run record becomes canonical once the PR number is
+  known and remains mutable after merge. Never put secret values in either record.
 
 **Doc-verify loop (≤3 cycles):** after updating docs, have the reviewer compare docs against code and report
 stale paths/functions/flows/env-vars/test entries. Fix and re-verify until clean.
@@ -220,6 +225,11 @@ Honors "commit/PR only when asked," with opt-in automation:
   **its own** `integration-target` via its own PR; the plan/`Status`/`-log.md`/doc-currency ride the **home
   repo's** feature-branch PR (`worktree.md` §4/§7). This note keeps the "never `main`" invariant intact for the
   worktree path — it doesn't loosen it.
+- **Post-PR handoff in worktree mode:** after opening the PR, update the canonical source-task/thread lifecycle
+  record with the PR number/URL/state and every field required by `worktree.md` §5e; set
+  `cleanup_status: retained`; report its locator. **Then stop with the worktree and local feature branch
+  intact.** Initial finalization does not merge, pull local `dev`, stop retained servers/tunnels, or clean up.
+  Those actions belong only to a later explicit landing continuation (`worktree.md` §7c–§7e).
 
 ## Final summary (to the log + the conversation)
 
@@ -232,4 +242,9 @@ Honors "commit/PR only when asked," with opt-in automation:
 - E2E reel: `docs/e2e/{plan-slug}/` — {committed at Gate 4 | written, uncommitted (no `auto`)}; {N} sensitive frames held to gitignored `_private/`
 - Docs updated: {plan (Complete), log, index, feature doc, test catalog, ADR?, prod-verification?}
 - Commit/PR: {uncommitted | committed | PR #→dev}
+- Lifecycle record: {source task/thread locator; run id}
+- Feature: {branch @ reviewed commit}; worktree: {path | n/a} — {retained | n/a}
+- Integration: {branch}; local sync: {pending landing | n/a}
+- Seed manifest: {exact log section | n/a}
+- Cleanup: {retained | cleanup_pending | cleanup_in_progress | cleanup_blocked | cleanup_complete | n/a}
 ```

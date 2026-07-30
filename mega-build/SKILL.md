@@ -77,8 +77,10 @@ backend gate (§6) *before* seeding envs / starting dev servers / running migrat
 
 **Default is sequential** (orchestrator drives each slice in turn). **Parallel-across-repos is the opt-in** and
 only safe for **file-independent** repos (coupled repos stagger — `worktree.md` §8 / Open questions); the
-`mega-mind` PM watches the slice workers via `git --git-common-dir` (`pm-loop.md`). **Teardown is its own
-deliberate step after merge** (`worktree.md` §7c) — never automatic.
+`mega-mind` PM watches the slice workers via `git --git-common-dir` (`pm-loop.md`). **Cleanup is its own
+deliberate step after merge**: `auto pr` opens the PR and retains the worktree; a later explicit landing
+continuation merges + fast-forward-only updates local integration, then separately confirms fail-closed cleanup
+(`worktree.md` §7c–§7e).
 
 ## 1. Build (host-native by default; the `builder` role selects the model)
 

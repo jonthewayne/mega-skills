@@ -51,7 +51,7 @@ The guiding principle is **compose, don't rebuild:**
 | **`mega-plan`** | idea → build-ready plan | `ce-plan` (research + questions) → **you read & shape the draft** → (on your go) gstack `/autoplan` → a cross-model plan-document review loop → capture any cross-cutting invariant → a final look-over. **Gated so it never rushes to review** before you're ready (a `fast` flag rolls through). Produces a plan with a concrete **Testing plan** (stack + unit + integration + e2e flows), a plain-language **"What this changes"** section (shape scaled to audience), and a git **baseline stamp**. |
 | **`mega-build`** | plan → prod-ready | build (host-native, tests written alongside) → smoke dogfood → **cross-model convergence loop** (ending in a **decision audit** — the judgment calls made where the plan was silent, self-reported + reviewer-reconstructed, landing as a `## Decisions` list in the PR) → full e2e dogfood with a screenshot reel → **honesty gate** → **doc-currency pass** → optional commit/PR. |
 | **`mega-review`** | converge on already-coded work | `mega-build` minus the build step — the review→fix→verify→docs loop on code that already exists. (`mega-review` ≡ `mega-build review-only`.) |
-| **`mega-auto`** | one issue → PR, unattended | the whole lifecycle for a single task, hands-off: **size** it → (plan → cross-model plan-review, if it needs a plan) → build → cross-model code-review → **open a PR to `dev`** — in a git worktree by default. Auto mode never asks questions (assume-and-note reversible calls; **park** on a real decision or a non-converging plan). A scheduled loop can fan it over a task board. |
+| **`mega-auto`** | one issue → PR, then resumable landing | the initial lifecycle hands-off: **size** → (plan → cross-model plan-review, if needed) → build → cross-model code-review → **open a PR to `dev` and retain the worktree**. A later explicit "merge it" continuation merges remote `dev`, fast-forward-only updates local `dev`, and offers separately-confirmed cleanup. Headless merge-only runs retain it as `cleanup_pending`. |
 | **`mega-mind`** | the PM supervisor | a per-project thread that *watches* your other interactive `mega-build`/`mega-review` sessions (reading their transcripts off disk), classifies each, and *nudges* one past a premature stop — escalating + notifying only on a real blocker. The *outer loop*, over interactive workers. |
 
 You invoke them in plain language — *"mega-build this plan, build with codex,"* *"mega-review the auth changes and ship it"* — and the skill parses intent (build vs. review, the [roles](#roles-pick-the-model-per-phase), commit), auto-detects the host, lets you pick a plan from a numbered list if you didn't name one, and **echoes the resolved command for a one-line confirm** before doing anything.
@@ -139,17 +139,23 @@ The detailed procedures live in each skill's `references/` modules (see [Archite
 
 ```
 0.  Preflight+roles  host, reviewer, ROLES (planner/plan-reviewer/builder/code-reviewer), CE/gstack, auth
-1.  Worktree (default) branch from dev, PR to dev, NEVER main; one worktree per touched repo
-2.  Size + readiness task-sizing.md → not-ready (park) | light | full. Review is NEVER skipped.
+1.  Size + readiness task-sizing.md → not-ready (park) | light | full. Review is NEVER skipped.
+2.  Worktree (default) branch from dev, PR to dev, NEVER main; one worktree per touched repo
 3-4 Plan→plan-review [full only] planner drafts → cross-model plan-reviewer converges (NO user input)
 5.  Build            builder role, tests alongside; a light task that grows mid-build PROMOTES to full
 6.  Code-review loop [ALWAYS] cross-model convergence loop → clean → decision audit → adversarial pass
-7.  Finalize + PR    e2e (per gate policy) → honesty → doc-currency (incl. dev-log fragment) → PR → dev
-8.  Report / update  comment/label the source task; retain worktree unless clean success
+7.  Finalize + PR    e2e (per gate policy) → honesty → doc-currency (incl. dev-log fragment) → PR to dev
+8.  Report / update  persist the lifecycle record; comment/label the source task; retain worktree + branch
 ```
 **Auto mode never asks** — reversible calls become assume-and-note; only a genuine product/security/destructive
 decision (or a non-converging plan) **parks** the task (headless: issue comment + `needs-human` label + non-zero
-exit, never a hanging prompt). It **opens a PR, never merges** (merge is a separate human/loop step).
+exit, never a hanging prompt). The **initial run opens a PR and always stops without merging or cleanup.**
+
+Later, "merge it" / "merge the Mega Auto PR" / "land this PR" reloads the recorded lifecycle instead of
+rerunning the build: resolve exact state from the run record → merge remote `dev` with feature ancestry preserved
+→ verify the remote result → `git pull --ff-only` local `dev` → read-only cleanup preflight → proactively offer
+cleanup. "Merge and clean up" is already cleanup authorization. A decline or unattended/headless merge-only run
+retains both artifacts and records `cleanup_pending`; ambiguity records `cleanup_blocked`.
 
 ### The loop — drain a board overnight
 
@@ -333,7 +339,7 @@ Each skill is a **self-contained directory** (`mega-build/SKILL.md` + a `referen
 - `plan-review-loop.md` — the same iterate-until-clean cross-model loop over the **plan document** (the core of `mega-plan`; reused by the freshness gate in delta mode).
 - `plan-freshness.md` — the build-time staleness gate: rebase the plan onto current HEAD, refresh on drift, stop only if fundamental.
 - `finalize.md` — the closing gates: e2e dogfood → honesty → doc-currency → commit/PR.
-- `worktree.md` — the opt-in `worktree` flow: resolve the workspace root → parse `Baseline` into per-repo descriptors → resume/create seeded worktrees branched from each repo's integration target → pre-build backend gate → merge-back + careful teardown → the orchestrator/slice worker model. Flag-gated, highest-risk, its own lifecycle.
+- `worktree.md` — the worktree lifecycle: resolve the workspace root → parse `Baseline` into per-repo descriptors → resume/create seeded worktrees branched from each repo's integration target → pre-build backend gate → open PR + retain → explicit resumable landing → separately-authorized fail-closed cleanup → the orchestrator/slice worker model. Flag-gated for build/review and on by default for Mega Auto; highest-risk, its own lifecycle.
 - `pm-loop.md` — `mega-mind`'s engine: scope to the project → discover its worker sessions → read each transcript off disk → classify → report → propose/send nudges → escalate; no registry, restartable by re-discovery.
 - `task-sizing.md` — `mega-auto`'s single source of readiness + sizing judgment (`not-ready`/`light`/`full`, mid-build promotion); the loop calls it so the two never drift.
 - `loop-runbook.md` — `mega-auto`'s host-native scheduled-task policy (**not a skill**): mechanical claim/skip, an atomic ref-lock, concurrency cap, a mock-board dry-run.
@@ -475,7 +481,7 @@ the same thing.
 | `/mega-build <plan> auto` | "build this and commit it" | Commits on green (no push, no PR). |
 | `/mega-build <plan> auto pr` | "build this and open a PR" | Commits **and** opens a PR → `dev` (never `main`). |
 | `/mega-build <plan> build with codex, auto pr` | "build this with codex and open a PR" | Combo: Codex builds + commit + PR to `dev`. |
-| `/mega-build <plan> worktree` | "build this in a worktree so I can keep using main" | Opt-in: builds on `feat/<slug>` in a **seeded git worktree** (workspace-aware — one per repo the plan touches), non-blocking + parallel-safe. Branches from / PRs to each repo's `dev` (never `main`); teardown is its own step. See [Worktree mode](#worktree-mode). |
+| `/mega-build <plan> worktree` | "build this in a worktree so I can keep using main" | Opt-in: builds on `feat/<slug>` in a **seeded git worktree** (workspace-aware — one per repo the plan touches), non-blocking + parallel-safe. Branches from / PRs to each repo's `dev` (never `main`); landing and confirmed cleanup are later lifecycle steps. See [Worktree mode](#worktree-mode). |
 | `/mega-build <plan> review-only` | "just review this plan's code" | Skips the build step — identical to `mega-review`. |
 
 **`mega-review`** — converge on already-coded work  *(takes [roles](#roles-pick-the-model-per-phase) / `auto` / `auto pr` / `worktree` like `mega-build`)*
@@ -497,6 +503,9 @@ the same thing.
 | `/mega-auto "<task>" plan with fable, build with codex` | "plan with Fable, build with Codex, then PR" | Full lifecycle with per-phase models; reviewers auto-default cross-model. |
 | `/mega-auto "<bug>" size=light` | "quick fix, skip the planning" | Forces the light path (build → review → PR, no plan) — but **code-review still runs**. |
 | `/mega-auto "<feature>" size=full` | "treat this as a full feature" | Forces the full path (plan → plan-review → …). |
+| `/mega-auto land` | "merge it" / "merge the Mega Auto PR" | Resumes the exact recorded PR, merges remote `dev`, verifies it, fast-forward-only updates local `dev`, preflights cleanup, then asks before deleting local artifacts. |
+| `/mega-auto land cleanup` | "merge and clean up" | Same landing path, with cleanup already authorized; all fail-closed checks still run and no redundant prompt appears. |
+| `/mega-auto cleanup` | "clean up the retained worktree" | For an already-merged run: re-verifies merge/reachability and the entire cleanup preflight, then removes only safe run-owned artifacts. |
 
 **`mega-mind`** — per-project PM supervisor  *(no build flags — it watches workers, it doesn't launch them)*
 
@@ -603,13 +612,19 @@ worktree feels exactly like the main repo.
 - **Where the worktrees live (Finder tradeoff).** Default `<root>/.worktrees/<slug>/` — dot-prefixed, **hidden**
   in Finder, gitignored. Prefer a **visible** sibling `<root>-trees/<slug>/` if you want to open them in
   Finder/editor (and to sidestep any workspace-scan recursion).
-- **Teardown is its own deliberate step, and it's careful.** A PR/merge does **not** auto-remove the worktree.
-  Teardown counts **untracked non-ignored** files first (a new source file a worker forgot to commit → **stop**,
-  never force-delete), previews the ignored-file deletion (`git clean -dnX`) before removing, and only then
-  removes the worktree + branch. `--force` is reachable only *after* a clean safety check.
+- **PR creation, landing, and cleanup are separate phases.** Initial `auto pr` opens the PR, persists the exact
+  PR/branch/worktree/integration/seed-manifest record, and retains the worktree. A later explicit landing merges
+  remote integration, confirms feature-commit reachability, and fast-forward-only updates the clean local
+  integration checkout.
+- **Cleanup is separately authorized and fail-closed.** Its read-only preflight requires merged ancestry and
+  the absence of tracked changes, untracked non-ignored files, or repo stashes; every ignored path must be an
+  unchanged seed manifest entry. It stops only dev servers/tunnels whose recorded process identity proves this run started
+  them, deletes only exact unchanged manifest paths, removes only the registered secondary worktree, then uses
+  `git branch -d` — never forced branch deletion. Merge-only headless runs retain everything as
+  `cleanup_pending`.
 
 Full mechanics: [`mega-build/references/worktree.md`](mega-build/references/worktree.md) (carried identically by
-`mega-review`).
+`mega-review` and `mega-auto`).
 
 ### The true-unattended escape hatch (rare)
 

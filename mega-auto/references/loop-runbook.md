@@ -68,8 +68,9 @@ from the loop — the rollup is rebuilt by the aggregator, post-merge.
 - **Never widen permissions** to drain faster; the scheduled task runs under the host's normal posture. On Codex
   that's the sandbox (`-s workspace-write`) — which is exactly what keeps each unattended `mega-auto` run from a
   permission-stall.
-- **The loop never merges** — `mega-auto` opens PRs to the integration branch; merge is a separate human/policy
-  step (`mega-auto/SKILL.md`, out of scope).
+- **The scheduled loop never merges** — its initial `mega-auto` dispatches open PRs and retain their worktrees.
+  Merge requires a later explicit Mega Auto landing continuation (`mega-auto/SKILL.md`) or another human policy;
+  it is out of scope for board draining.
 - Log what was **dropped** (skipped/stale/parked) so a silent partial drain doesn't read as "did everything."
 
 ## Verification (this plan)

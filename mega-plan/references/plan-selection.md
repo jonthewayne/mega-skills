@@ -98,7 +98,8 @@ a **planless run** (ad-hoc working tree) or a **worktree slice** uses untracked 
 worktree root — working-tree placement is deliberate (a spawned sandboxed builder can write it; `.git/` is
 read-only under `workspace-write`). The scratch ledger opens with a `run:` header (date + branch); **truncate it
 when starting a new run**, keep it on an explicit resume. It is read then **removed by Gate 4 before commit**
-(staged-path assertion mirrors the `_private/` guard); a worktree orchestrator removes it before teardown.
+(staged-path assertion mirrors the `_private/` guard); a worktree orchestrator removes it before initial
+finalization, not during the later landing/cleanup continuation.
 
 **Write to the log progressively** — after each phase and each review cycle, not at the end. This is also the
 checkpoint that makes a rate-limited or interrupted run resumable (see `host-adapter.md` hard-failure handling).

@@ -1,10 +1,10 @@
 ---
 name: mega-auto
-description: "Take a single issue / feature description all the way through the lifecycle, unattended: size it → (plan → cross-model plan-review, if it needs a plan) → build → cross-model code-review → open a PR to the integration branch — in a git worktree by default. Auto mode never asks questions (assume-and-note reversible calls; park on a genuine product/security/destructive decision or a non-converging plan). A thin conductor that chains mega-plan + mega-build + mega-review over the shared modules; pick the model per phase with roles (e.g. 'plan with Fable, build with Codex'). Use when the user says 'mega auto', 'run this issue end to end', or points a scheduled loop at a task board (loop is a host-native scheduled task, not part of this skill — see references/loop-runbook.md). Say 'mega auto setup' / 'set up my loop' to interactively configure a board (GitHub Issues / fizzy.do / Linear / other) + the scheduled task."
-argument-hint: "[setup | issue text | gh issue #/URL | task id] [size=full|light|auto] [worktree(on by default)|no-worktree] [roles: e.g. planner=claude/claude-fable-5 builder=codex/gpt-5.5/high · or natural language]"
+description: "Take a single issue / feature description through the initial lifecycle, unattended: size it → (plan → cross-model plan-review, if needed) → build → cross-model code-review → open a PR to the integration branch, retaining its default worktree. Also resumes that recorded PR when the user later says 'merge it', 'merge the Mega Auto PR', 'land this PR', 'merge and clean up', or asks to clean up the retained Mega Auto worktree: explicit landing merges into remote dev, fast-forward-only updates local dev, then separately confirms destructive cleanup (headless merge-only runs report cleanup_pending). Auto build mode never asks questions (assume-and-note reversible calls; park on a genuine product/security/destructive decision or non-convergence). A thin conductor over mega-plan + mega-build + mega-review and shared lifecycle modules; supports per-phase model roles. Say 'mega auto setup' / 'set up my loop' to configure a task-board loop."
+argument-hint: "[setup | issue/task | land/merge [PR] | cleanup [PR]] [size=full|light|auto] [worktree(on by default)|no-worktree] [roles]"
 ---
 
-# mega-auto — one task → plan → review → build → review → PR, unattended
+# mega-auto — one task → reviewed PR; later explicit landing → confirmed cleanup
 
 The pack's only **end-to-end conductor.** Given one task, it runs the whole lifecycle and opens a PR — sizing the
 task so a one-line bug skips planning and a real feature gets the full treatment, always ending with an
@@ -35,6 +35,12 @@ are single-task intake, worktree-by-default, task-sizing, the non-interactive ga
   credentials → emit the scheduled task for your host (Codex Automations / Claude Desktop Routines) → **dry-run
   verify**. Stands up the whole loop in one pass; builds no code, commits no secrets. See `references/setup.md`
   (+ `board-adapters.md`).
+- `mega-auto land` / a contextual **"merge it," "merge the Mega Auto PR," or "land this PR"** — resume the exact
+  recorded PR lifecycle: merge remote integration, confirm it, fast-forward-only update local integration, run
+  a read-only cleanup preflight, then offer cleanup. A generic merge phrase activates this mode only when the
+  conversation/task carries an unambiguous Mega Auto lifecycle record.
+- **"merge and clean up"** — the same landing continuation with cleanup already authorized; do not ask twice.
+  A later **"clean it up"** resumes cleanup only, but still reruns every merge/reachability/cleanliness check.
 - `size=full|light|auto` — override task-sizing (default `auto`; see `references/task-sizing.md`).
 - **Worktree is ON by default** (each task isolated); `no-worktree` opts out for a one-off in-place run.
 - **Roles** select the model per phase — natural language ("plan with Fable, build with Codex on high") or the
@@ -42,6 +48,10 @@ are single-task intake, worktree-by-default, task-sizing, the non-interactive ga
   auto-default to the opposite CLI of each phase's writer.
 
 ## Flow
+
+**Route continuation intent first.** If the request is a post-PR merge/land/cleanup continuation, skip the
+build flow below and run **Post-PR landing continuation**. Never rerun planning, building, review, or finalization
+just to land an already-recorded PR.
 
 ### 0. Preflight + resolve roles
 Run `references/preflight.md` (host, **roles**, demand-driven spawned-launch capability, CE + gstack,
@@ -87,11 +97,36 @@ then the adversarial pass. This is the non-negotiable gate on unattended code.
 ### 7. Finalize + PR + dev-log
 Run `references/finalize.md` gates (e2e per the gate policy, honesty, doc-currency incl. the **dev-log fragment**).
 mega-auto invokes **Gate 4 as `auto pr`** (commit + PR to `dev`) unless the task was parked or hard-failed — the
-PR is the deliverable, so unattended runs don't leave it uncommitted. Open a **PR to `dev`** — never a merge.
+PR is the deliverable, so unattended runs don't leave it uncommitted. Open a **PR to `dev`** — never merge it
+during the initial run. Persist the lifecycle record required by `worktree.md` §5e: PR, repo, reviewed feature
+commit, branch, source/integration checkout, retained worktree, integration branch, seed manifest, run-owned
+processes, and `cleanup_status: retained`.
 
 ### 8. Report / task update
-Update the source task (issue comment / label). Worktree teardown only on confirmed clean success; otherwise
-retain + report the path.
+Update the source task (issue comment / label) with the lifecycle-record locator. Report the PR and retained
+worktree/branch, then stop. Initial Mega Auto **always retains** them; cleanup belongs only to a later landing
+continuation.
+
+## Post-PR landing continuation
+
+Run `references/worktree.md` §7c–§7e exactly:
+
+1. Resolve the exact PR, feature branch/commit, source checkout, retained worktree, integration branch, seed
+   manifest, run-owned processes, and cleanup state from the lifecycle record. Reconcile each with Git and the
+   PR host; ambiguity preserves everything.
+2. Before merging, prove the local integration checkout can later accept a safe fast-forward. Merge the exact PR
+   into remote `dev` with a strategy that preserves feature-commit ancestry; never squash/rebase, bypass policy,
+   target `main`, or delete the remote branch as a side effect.
+3. Re-read the remote PR, fetch `origin/dev`, and prove both `MERGED` state and feature-commit reachability.
+4. Update local `dev` using `git pull --ff-only origin dev`; require local `dev == origin/dev` and record its SHA.
+5. Run the read-only cleanup preflight. If ready and the request was merge-only:
+   - interactive → proactively ask the exact cleanup question from `worktree.md` §7d;
+   - unattended/headless → retain both artifacts, record/report `cleanup_pending`, and do not block.
+6. Explicit "merge and clean up" or a later affirmative/cleanup request is cleanup authorization, not permission
+   to bypass preflight. Stop only processes recorded as started by this run, remove only unchanged seed-manifest
+   paths, remove the secondary worktree, then use `git branch -d` (never `-D`).
+7. Update the canonical lifecycle record after every state transition. If its repo-side mirror has already
+   merged, update the source-task/thread record; never dirty `dev` for bookkeeping.
 
 ## Auto mode — never asks questions
 
@@ -100,6 +135,10 @@ The plan → plan-review loop is a **model-vs-model** convergence: the `planner`
 in that loop.** Any step that would normally prompt for input (gstack `/autoplan` clarifications, plan questions,
 "which approach?") is instead resolved by a **reversible best-effort assumption recorded in the plan** — only the
 escalation classes below stop the run. Auto mode's rule: **assume-and-note, or park — never ask.**
+
+This no-question rule governs initial runs and scheduled/headless continuations. The one interactive exception
+is the later post-merge cleanup offer, because it authorizes local deletion; an explicit "merge and clean up"
+already supplies that authorization.
 
 **Non-convergence is a first-class outcome, not a hang.** The plan-review loop is bounded (≤3–5 rounds + deadlock
 STOP; `convergence-loop.md` / `host-adapter.md`). If it doesn't converge, **park the task** (block-label +
@@ -124,9 +163,12 @@ The worktree + finalize modules have interactive stop-and-ask gates; unattended,
 | Ambiguous worktree reuse | **block-label** |
 | Pre-landing secret assertion fails | **hard-fail** |
 | Browser e2e unreachable headless (known-UNVERIFIED) | **degrade** to non-image evidence (network/logs/scripted fetches), record it; or defer e2e to an interactive pass |
-| Teardown after PR | **auto-safe**: retain by default (report path); teardown only on confirmed clean success |
+| Initial run after PR | **retain** worktree + branch; persist the lifecycle record; never merge or clean |
+| Headless merge-only continuation | merge + confirm + fast-forward local integration; retain + report `cleanup_pending` |
+| Cleanup preflight ambiguity | **fail closed**: `cleanup_blocked`; preserve worktree + branch |
 
-**mega-auto opens a PR and stops; it never auto-merges** (merge is a separate human/loop policy).
+**The initial Mega Auto run opens a PR and stops.** A merge happens only in a later, explicit landing
+continuation; cleanup remains separately authorized because it deletes local files.
 
 ## The loop (a scheduled task, not this skill)
 
@@ -140,9 +182,14 @@ two never drift. mega-auto is fully usable **by hand** without any loop.
 - **Chains, doesn't reimplement** — every phase is an existing shared-module invocation with the resolved role
   threaded in.
 - **Review is never skipped**; sizing only scales the *planning* ceremony.
-- **Auto mode never asks** — assume-and-note or park; only the escalation classes stop it, headless via
-  comment+label+exit, never a blocking prompt.
-- **Never targets `main`; opens PRs, never merges.**
+- **Initial/headless auto mode never asks** — assume-and-note or park; only the escalation classes stop it,
+  headless via comment+label+exit, never a blocking prompt. A later interactive merge-only continuation asks
+  once before cleanup unless deletion was already authorized.
+- **Never targets `main`.** Initial runs open PRs without merging; only an explicit post-PR continuation merges.
+- **Merge authorization is not cleanup authorization.** Only explicit cleanup language/confirmation permits
+  removal; headless merge-only runs end `cleanup_pending`.
+- **Cleanup fails closed.** Require merged/reachable commits, clean tracked/untracked/stash state, unchanged
+  manifest seeds, and exact run-owned process identity; use `git branch -d`, never forced branch deletion.
 - **Never self-grants permissions** — unattended safety comes from the host posture (Codex sandbox), not from
   widening perms.
 - On hard failure / rate-limit, STOP and surface; the `-log.md` makes the run resumable.
