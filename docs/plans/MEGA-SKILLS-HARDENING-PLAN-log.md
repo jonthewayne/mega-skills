@@ -159,3 +159,19 @@ exit-2 refusal with the documented line.
 t11 ✅ gateway · t06/t10 exit-2 environmental refusal (healthy path needs env-token reviewer auth
 inside the conductor seatbelt; their honest-degradation runs are recorded above as live I1/I2
 evidence). EVIDENCE: executed.
+
+## Doc-currency pass — round 13 (2026-08-17)
+
+Builder LunaMax (`openai/gpt-5.6-luna` @ max via the Vercel gateway, model pin verified in the
+transcript header) updated exactly the three permitted doc files: the plan's Status header flipped
+to Complete with an appended honest `## Outcome (2026-08-17)` (acceptance vs. reality, seven
+discoveries with the why), README repo-layout/Status now name `docs/testing/` and the 2026-08-17
+hardening round, and VALIDATION.md gained a harness pointer with runnability requirements.
+Cross-model review by Fable in-thread: CLEAN — scope exact, links resolve, no module/fixture/
+scenario files touched, Outcome claims match the recorded evidence. Committed as `99dec29`.
+
+Protocol note: rounds 12 and 13 both resumed the round-11 session id
+(`01a012f5-711e-7760-b529-b65aff3822a4`) because `resume --last` had been consumed by t11 and the
+live scenario runs — so they fork from round 11 rather than chaining linearly. Acceptable here
+because each prompt was self-contained, but recorded for honesty. Cumulative Luna usage through
+round 13: ~978k tokens.
