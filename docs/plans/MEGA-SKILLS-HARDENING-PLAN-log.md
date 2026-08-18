@@ -36,3 +36,12 @@ re-pin in both round-2+ blocks and the flags note, citing the live Sol fallback.
 MUST — the gateway-writer bullet (line ~142) still carried the un-pinned resume advice; SHOULD —
 lowercase sentence start. Round 2 (session resumed WITH re-pinned `-m`/provider/effort, dogfooding
 U2d): both fixed, five copies byte-identical (md5 `040e40bf`). CLEAN. EVIDENCE: executed.
+
+### U3 — 2026-08-17 — DONE (2 rounds)
+
+Luna wired all three loop-hardening pieces into both module families: numbered snapshot steps
+(before-spawn capture, after-verdict compare, discard+log on mismatch → I5), the EVIDENCE footer
+on all five reviewer prompt templates + the one-re-ask Evidence gate (I6), and session-only round
+counting (I1). Fable round 1: one SHOULD — the steps block orphaned the "Round-1 prompt" label in
+plan-review-loop. Round 2 (resumed, re-pinned): reordered. Families identical: convergence ×3 md5
+`0dfc717f`, plan-review ×4 md5 `b024f3f2`. CLEAN. EVIDENCE: executed.

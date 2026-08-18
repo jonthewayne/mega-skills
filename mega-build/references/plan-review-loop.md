@@ -39,6 +39,16 @@ Sibling of `convergence-loop.md` — same engine (opposite-model reviewer, resum
 
 ## The loop (≤3 cycles typical, 5 max)
 
+Every review round follows these numbered steps:
+
+1. **Snapshot before spawning/resuming:** capture `BEFORE="$(git status --porcelain; git rev-parse HEAD)"`;
+   use the worktree-snapshot check in `host-adapter.md`.
+2. Spawn or resume the reviewer.
+3. **Validate after the verdict:** compare the worktree status and `HEAD` with `BEFORE`; the reviewer edits
+   nothing, so on a mismatch discard the verdict and log `PROTOCOL VIOLATION: reviewer modified the worktree — discard this round`.
+4. Increment the round count only when a distinct reviewer SESSION produced the verdict; conductor-produced
+   text counts as no round, and a discarded round does not increment.
+
 Spawn/resume the reviewer via `host-adapter.md`. **Round-1 prompt (full mode):**
 
 ```
@@ -62,6 +72,8 @@ implementation or make the plan hard to trust. Check:
 11. Internal consistency — no section contradicts another; tables match decisions.
 12. Writing quality — terse, specific, grounded.
 Do NOT edit the plan or propose code changes. Output numbered findings: section, problem, fix direction.
+End the verdict with exactly one final line: `EVIDENCE: executed | inferred` — choose `executed` if you
+actually ran tests or read the files on disk this round; choose `inferred` if you reasoned from context.
 ```
 
 **Delta-mode round-1 prompt** (substitute for the above when invoked from `plan-freshness.md`):
@@ -75,6 +87,8 @@ no step is now wrong/redundant/conflicting/newly-missing, (c) the edit introduce
 scope creep beyond what the drift required, (d) acceptance criteria and the Testing plan are still coherent.
 Do NOT edit the plan or propose code changes. Output numbered findings: section, problem, fix direction. If the
 update is sound, say 'No issues found'.
+End the verdict with exactly one final line: `EVIDENCE: executed | inferred` — choose `executed` if you
+actually ran tests or read the files on disk this round; choose `inferred` if you reasoned from context.
 ```
 
 **Apply findings:** categorize MUST / SHOULD / WON'T FIX (with reasons) and **edit the plan file only** — never
@@ -87,7 +101,13 @@ and flag them in the summary (this loop owns mechanical correctness; the user ow
 The plan was edited to address previous findings. Re-read the plan at {PLAN_VIEW_PATH} (regenerated) and re-verify against the current code —
 NOT just the changed sections. Confirm prior fixes landed, look for new issues or contradictions introduced by
 the edits. Do NOT change anything. Output remaining findings, or say 'No issues found' if clean.
+End the verdict with exactly one final line: `EVIDENCE: executed | inferred` — choose `executed` if you
+actually ran tests or read the files on disk this round; choose `inferred` if you reasoned from context.
 ```
+
+**Evidence gate:** on a repo with a runnable suite, any CLEAN verdict labeled `EVIDENCE: inferred` triggers
+exactly one re-ask to execute; if it is still labeled `EVIDENCE: inferred`, do not re-ask again and say so in the
+final summary.
 
 Exit when the reviewer is clean; **at 5 passes, STOP and ask the user.**
 

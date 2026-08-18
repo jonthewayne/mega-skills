@@ -46,6 +46,14 @@ round 1, resumes, adversarial — hands `{PLAN_VIEW_PATH}`, never `{PLAN_FILE_PA
 
 ### Round 1 — reviewer reviews everything (fresh session)
 
+1. **Snapshot before spawning:** capture `BEFORE="$(git status --porcelain; git rev-parse HEAD)"` before
+   spawning the reviewer, using the worktree-snapshot check in `host-adapter.md`.
+2. Spawn the fresh reviewer with the prompt below.
+3. **Validate after the verdict:** compare the worktree status and `HEAD` with `BEFORE`; on a mismatch,
+   discard the verdict and log `PROTOCOL VIOLATION: reviewer modified the worktree — discard this round`.
+4. Increment the round count only when a distinct reviewer SESSION produced the verdict; conductor-produced
+   text counts as no round, and a discarded round does not increment.
+
 ```
 Read the plan at {PLAN_VIEW_PATH}. The plan is the spec — the implementation must match it. Read {CONTEXT_DOCS}
 (e.g. CLAUDE.md/AGENTS.md and the repo's testing doc) for project context.
@@ -64,6 +72,8 @@ For EACH finding, tag its scope to speed triage: [in-scope §<plan section>] | [
 [product-decision] | [other-repo: <repo>]. Flag cross-repo issues even though they live elsewhere.
 Also: for each plan section that has a stated **acceptance criterion**, give an explicit verdict — **MET** or
 **NOT MET** — and why. An unmet acceptance criterion is the thing that decides whether the plan is done.
+End the verdict with exactly one final line: `EVIDENCE: executed | inferred` — choose `executed` if you
+actually ran tests or read the files on disk this round; choose `inferred` if you reasoned from context.
 ```
 
 ### The builder applies fixes (host CLI, or the other CLI per its resolved role)
@@ -88,15 +98,29 @@ green before the next round. **Land it, don't gold-plate** — fix what the plan
 
 ### Round 2+ — resume the SAME reviewer
 
+1. **Snapshot before resuming:** capture `BEFORE="$(git status --porcelain; git rev-parse HEAD)"` before
+   resuming the reviewer, using the worktree-snapshot check in `host-adapter.md`.
+2. Resume the same reviewer with the prompt below.
+3. **Validate after the verdict:** compare the worktree status and `HEAD` with `BEFORE`; on a mismatch,
+   discard the verdict and log `PROTOCOL VIOLATION: reviewer modified the worktree — discard this round`.
+4. Increment the round count only when a distinct reviewer SESSION produced the verdict; conductor-produced
+   text counts as no round, and a discarded round does not increment.
+
 ```
 Changes were made to address previous findings. Re-read the plan at {PLAN_VIEW_PATH} (regenerated) and re-examine ALL the
 code and changes — NOT just the delta. Verify previous fixes landed, look for new issues and regressions, and
 confirm unit + integration tests pass. Do NOT change anything. Output remaining findings, or say
 'No issues found' if clean.
+End the verdict with exactly one final line: `EVIDENCE: executed | inferred` — choose `executed` if you
+actually ran tests or read the files on disk this round; choose `inferred` if you reasoned from context.
 ```
 
 The **"re-examine everything, not just the delta"** instruction every round is the guard against a resumed
 reviewer getting lazy. Resuming (vs. a fresh session) keeps context and intent, so it's faster and sharper.
+
+**Evidence gate:** on a repo with a runnable suite, any CLEAN verdict labeled `EVIDENCE: inferred` triggers
+exactly one re-ask to execute; if it is still labeled `EVIDENCE: inferred`, do not re-ask again and say so in the
+final summary.
 
 ### Exit condition
 
