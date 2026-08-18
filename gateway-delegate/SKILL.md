@@ -126,6 +126,11 @@ Add `-m <slug>` / `-c model_reasoning_effort=<effort>` to override per-session.
 
 - `[model_providers.vercel]` in `~/.codex/config.toml` (`base_url = https://ai-gateway.vercel.sh/v1`,
   `env_key = VERCEL_AI_GATEWAY_KEY`, `wire_api = "responses"`).
+  **Why the config file at all:** a skill is instructions, not a plugin — it can only tell the agent
+  which command to run, and the `-c model_provider=vercel` flag in that command is resolved against
+  the provider definitions in Codex's own config. Without this block the name `vercel` means nothing
+  and the launch fails. The block is inert on its own: it holds no key (`env_key` names an environment
+  variable, read from the Keychain at invocation time) and routes nothing until a launch names it.
 - The key in the login Keychain under service `VERCEL_AI_GATEWAY_KEY`. Rotate with:
   ```bash
   security add-generic-password -a "$USER" -s VERCEL_AI_GATEWAY_KEY -U -w '<new-key>'
