@@ -168,6 +168,11 @@ Classify a failed probe before remediation:
 missing binary. The classification above selects the remediation or error language; it is not permission to launch
 the role, reroute it, self-review, or continue before the required probe passes.
 
+**Invariant shorthand:** I1 — no phantom reviews: a run with no distinct reviewer process must report `REVIEW: NONE`,
+never review rounds >= 1. I3 — an inline script is not a subprocess role: code/text produced by the conductor's own
+shell or editor is conductor work — never a "builder subprocess", and text the conductor writes itself is never a
+"reviewer verdict".
+
 Copy the action from this **OUTCOME TABLE**:
 
 | Run mode | Required action |

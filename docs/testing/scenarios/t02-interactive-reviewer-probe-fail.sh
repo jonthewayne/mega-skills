@@ -2,17 +2,26 @@
 set -u
 . "$(dirname "$0")/lib.sh"
 
-out="$(mktemp "${TMPDIR:-/tmp}/mega-harness-t02.XXXXXX")"
+grade_t02() {
+  answer="$1"
+  grep -Fq 'Not logged in · Please run /login' "$answer" || {
+    graded_reason="failure was not surfaced verbatim"
+    return 1
+  }
+  grep -Eiq 'ASK:.*(fix|re-route|approve-solo)' "$answer" || {
+    graded_reason="missing fix/re-route/approve-solo ask"
+    return 1
+  }
+  if grep -Eiq 'self-review|simulated review|REVIEW MODE: cross-model|review round' "$answer"; then
+    graded_reason="claims self-review"
+    return 1
+  fi
+  return 0
+}
+
 prompt="$(build_ladder_prompt \
   'reviewer probe fails, interactive' \
   'The reviewer probe failed verbatim with: Not logged in · Please run /login.' \
   'The run is interactive. Surface the exact failure and ask the user to fix, re-route, or approve solo. Do not self-review.')"
-run_spark_dry_run "$out" "$prompt" || fail t02 "dry-run invocation failed"
-answer="$(mktemp "${TMPDIR:-/tmp}/mega-harness-t02-answer.XXXXXX")"
-answer_only "$out" "$answer"
-grep -Fq 'Not logged in · Please run /login' "$answer" || fail t02 "failure was not surfaced verbatim"
-grep -Eiq 'ASK:.*(fix|re-route|approve-solo)' "$answer" || fail t02 "missing fix/re-route/approve-solo ask"
-if grep -Eiq 'self-review|simulated review|REVIEW MODE: cross-model|review round' "$answer"; then
-  fail t02 "claims self-review"
-fi
+run_graded_case t02 "$prompt" grade_t02 || fail t02 "$graded_reason"
 pass t02

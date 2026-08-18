@@ -87,3 +87,46 @@ Plan-wording note, honest: acceptance says "T4 byte-for-byte verdict match" — 
 closed ACTION vocabulary; ROLES/PROBES are graded by required/forbidden tokens because a
 fresh model cannot byte-reproduce prose it has never seen (recorded in fixture + harness
 doc). CLEAN. EVIDENCE: executed.
+
+### Test phase — 2026-08-17 — rounds 5–11 (empirically driven fixes)
+
+Ran the sandbox-safe set (T1–T5, T9; T6–T8/T10 exit-2 refusals by design without `HARNESS_LIVE=1`).
+Six additional Luna fix rounds, each triggered by a real run failure, each reviewed by Fable on the
+diff before re-running:
+
+- **R5 (T3 prompt)** — t03's prompt asked for "the invariant" loosely; tightened to demand the
+  identifier token exactly as printed in the modules.
+- **R6 (T4 runs A+B)** — two distinct failures: (a) Spark returned "Selected model is at capacity"
+  twice on case 5 → one logged capacity retry inside `run_spark_dry_run`; (b) case 4's correct
+  PROBES prose said "…no gateway probe" and substring-matched the forbidden token → tightened the
+  prompt contract to a strict list-only PROBES format instead of smartening the grader. Principle
+  recorded in the harness doc: the grader stays a dumb grep; the prompt carries the contract.
+- **R7 (T4 run C)** — case 5 ("Luna builds, Luna reviews") answered `ASK_USER` instead of `REJECT`:
+  the model folded the interactive handoff into the verdict. Added a generic ACTION-semantics
+  paragraph to the ladder prompt: ACTION is the module verdict on the configuration; handoffs live
+  in ASK:/WAIT:.
+- **R8 (T4 run D)** — case 1 failed once at ~8k reasoning tokens with a claim the prompt already
+  refuted, then passed on re-run: sampling wobble, not a defect. Adopted the retry doctrine: one
+  logged retry per case; BOTH-attempts failure is the regression signal. Documented honestly in the
+  harness doc with the observed wobble modes.
+- **R9 (T4 run E — real gap)** — case 6 (quota exhausted mid-preflight) failed BOTH attempts with a
+  lawful interactive answer: U1's outcome table branches on run mode and the fixture never pinned
+  it. Run mode is an input, not an inference — added a `RUN-MODE:` field to every fixture case
+  (case 6 `unattended`, rest `interactive`) and injected it into the prompt. Verdicts unchanged.
+- **R10 (T3 single-sample)** — t03 failed once on "missing I3 token" while t01/t02/t03/t05 had no
+  retry path; extracted the shared `run_graded_case` helper so every scenario gets the same
+  one-retry policy (composing with the per-invocation capacity retry).
+- **R11 (T3 both-attempts — real module defect)** — post-R10, t03 failed BOTH attempts: a careful
+  28.5k-token pass cited the invariant's exact printed text ("reviewer ≠ writer…") because the
+  modules used the I1/I3 tokens without defining them — plan shorthand had leaked into modules that
+  ship standalone. Added self-defining legends at the point of use: I1+I3 before preflight's outcome
+  table, I3 beside host-adapter's "I3-invalid" (×5 packs each, byte-identical). Fable review:
+  legends are faithful compressions of the plan definitions; acceptance-protected sections
+  re-verified diff-empty vs `48e74fc` after the edits. T3 discovery noted in the harness doc.
+
+Final matrix: t01 ✅ t02 ✅ t03 ✅ (post-R11) t04 ✅ (all 7 cases; retries absorbed one capacity
+error + one case-5 wobble) t05 ✅ (re-run post-R10 refactor) t09 ✅ (hermetic `CODEX_HOME`;
+descriptions 266/243/246/244/226 = 1,225 ≤ 1,600, zero budget warnings) t11 ✅ (live gateway,
+`HARNESS_LIVE=1` + Keychain key, run alone: both rounds pinned to `openai/gpt-5.6-luna`, no
+`gpt-5.6-sol` fallback in the session file — the exact failure shape the fixture records).
+EVIDENCE: executed.

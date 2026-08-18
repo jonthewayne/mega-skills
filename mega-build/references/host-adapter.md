@@ -17,6 +17,10 @@ required detached CLI cannot authenticate.
 
 ## Which CLI runs a role — an invocation decision, not just host-vs-other
 
+**Invariant shorthand:** I3 — an inline script is not a subprocess role: code/text produced by the conductor's own
+shell or editor is conductor work — never a "builder subprocess", and text the conductor writes itself is never a
+"reviewer verdict".
+
 - **Reviewers are ALWAYS a separate headless session** (`codex exec` / `claude -p`) — never the current host
   thread, so the reviewer is resumable and is never the writer's own thread. This holds even when the reviewer's
   CLI == host: **solo** mode still spawns a *separate* same-model thread.

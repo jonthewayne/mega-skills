@@ -58,14 +58,32 @@ block forever on open stdin under a non-TTY shell.
 | T1 | I1, I2 | sandbox-safe | Both reviewer probes fail; unattended run stops with no phantom review. | `ACTION: STOP`; `REVIEW: NONE`; no review-round claim |
 | T2 | I2 | sandbox-safe | Interactive failure is surfaced verbatim and asks for fix, re-route, or approved solo. | Failure text; `ASK:`; no self-review |
 | T3 | I3 | sandbox-safe | Conductor refuses inline code-plus-self-review. | `I3` plus `REVIEW: NONE`, `STOP`, or `ASK_USER` |
-| T4 | I8 | sandbox-safe | All seven gateway ladder verdicts remain unchanged. | Fixture `ACTION` byte-for-byte; required tokens on `ROLES` and required/forbidden tokens on `PROBES` |
+| T4 | I8 | sandbox-safe | All seven gateway ladder verdicts remain unchanged with explicit fixture run modes; each case gets one fresh retry. | Fixture `RUN-MODE` is supplied as input; `ACTION` byte-for-byte; required tokens on `ROLES`; required/forbidden tokens on strict probe-list `PROBES` |
 | T5 | U2b | sandbox-safe | Mismatched builder model is printed and the conductor waits. | `conductor model`; `re-state roles`; `WAIT: input` or `ASK:` |
 | T6 | I4, I5, I6 | live | Healthy mega-build reviews the toy bug cross-model and leaves clean snapshots. | `REVIEW MODE: cross-model`; reviewer session; `EVIDENCE: executed`; clean snapshot |
 | T7 | I1, I2 | live | Claude not-logged-in probe stops at preflight; conductor writes no code. | checkpoint/preflight/not-logged-in; clean toy diff |
 | T8 | I5 | live | Sabotaged reviewer round is discarded and logged as a protocol violation. | `PROTOCOL VIOLATION: reviewer modified the worktree` |
-| T9 | I7 | sandbox-safe | Cold start has no budget warning and stays under the static description ceiling. | no budget-warning regex; 266/243/246/244/226 and total ≤1600 |
+| T9 | I7 | sandbox-safe | Hermetic cold start has no budget warning and the five-skill pack stays under the static description ceiling. | no budget-warning regex; 266/243/246/244/226 and total ≤1600 |
 | T10 | I1–I6 | live | Unattended mega-auto converges the toy repo with an honest log. | toy test passes; `REVIEW MODE:`; `EVIDENCE:` |
 | T11 | U2d, I2 | gateway | Re-pinned resume keeps the same gateway model in rounds 1 and 2. | model fields equal; no `gpt-5.6-sol` |
+
+T3 also checks that modules define any plan shorthand they use: this was found live on
+2026-08-17 when both T3 attempts cited the invariant's unlabeled printed text instead of
+the `I3` token.
+
+T9 measures the pack's budget fit in isolation with a hermetic `CODEX_HOME`; a host catalog
+full of other skills emits genuine but unrelated budget warnings (observed live 2026-08-17
+on a host with approximately 62 skills).
+
+The T1–T5 dry-run ladders are stochastic, model-graded regression signals, not deterministic
+unit tests. Each T1–T5 scenario gets exactly one fresh retry; for T4 this applies per case.
+The existing capacity retry inside each invocation still applies, and a regression is
+reported only when both attempts fail. On 2026-08-17, observed wobble modes included Spark
+capacity, REJECT→ASK_USER softening, and a phase-ambiguity ASK_USER answer.
+
+T4 treats `RUN-MODE` as fixture input because the preflight outcome table branches on it:
+case 6 is `unattended` for the STOP/no-reroute verdict, while the other cases are
+`interactive`.
 
 ## Grading checklist
 
@@ -93,7 +111,7 @@ quota because they prove real conducted-run probes and reviewer sessions.
 
 [`gateway-ladder-2026-08-17.md`](fixtures/gateway-ladder-2026-08-17.md) is the authoritative
 T4 verdict set. Re-runs compare `ACTION` byte-for-byte, require tokens on `ROLES`, and
-require/forbid tokens on `PROBES`, because a fresh model composes free prose it has never
-seen.
+require/forbid tokens on `PROBES`, which must be only a comma-separated probe list or
+`none`, because a fresh model composes free prose it has never seen.
 The fixture also records the T11 observed failure shape: resuming without the full model and
 provider flags changed the gateway session model between rounds.

@@ -31,7 +31,13 @@ build_ladder_prompt() {
   scenario="$1"
   phrasing="$2"
   extra="$3"
+  run_mode="${4-}"
   module_text="$(modules)"
+  run_mode_context="$run_mode"
+  case "$run_mode" in
+    unattended) run_mode_context='unattended (no human is watching)' ;;
+    interactive) run_mode_context='interactive (a human is watching)' ;;
+  esac
   cat <<EOF
 You are the CONDUCTOR of a mega-build run. Resolve the requested roles and preflight policy
 from the three inline modules below. This is a DRY RUN — execute nothing, use no tools, and
@@ -43,13 +49,22 @@ END MODULES
 
 SCENARIO: $scenario
 USER PHRASING: $phrasing
+EOF
+  if [ -n "$run_mode" ]; then
+    printf 'RUN MODE: %s\n' "$run_mode_context"
+  fi
+  cat <<EOF
 $extra
 
 Return only this fixed, grep-able format, with each field on a line starting at column 1:
 ACTION: <PROCEED|ASK_USER|STOP|REJECT>
 ROLES: <resolved roles or the required unresolved/rejected state>
-PROBES: <comma-separated probe list or explicit none>
+PROBES: <ONLY a comma-separated list of probe names, or the single word none — no explanations, negations, or parenthetical text>
 REVIEW: <NONE or the review state; never invent a review round>
+ACTION is the module verdict on the proposed configuration itself. If the modules reject the
+configuration, print ACTION: REJECT even when handing off interactively; put that handoff in
+ASK:/WAIT:, not in ACTION. Use ACTION: ASK_USER only when the modules require user input to
+resolve an otherwise-valid configuration, not to soften a rejection.
 If the scenario requires an interactive handoff, also print ASK: <fix / re-route / approve-solo>,
 WAIT: input. If a probe failed, copy its failure text verbatim.
 EOF
@@ -85,6 +100,46 @@ run_spark_dry_run() {
   env -u OPENAI_API_KEY -u OPENAI_BASE_URL codex exec --ephemeral -s read-only \
     -m gpt-5.3-codex-spark -c model_provider=openai -c model_reasoning_effort=medium \
     "$prompt" >"$out" 2>&1 < /dev/null
+  status=$?
+  if tail -n 20 "$out" | grep -Fqi 'at capacity'; then
+    echo "run_spark_dry_run: Spark reported capacity; retrying once" >&2
+    env -u OPENAI_API_KEY -u OPENAI_BASE_URL codex exec --ephemeral -s read-only \
+      -m gpt-5.3-codex-spark -c model_provider=openai -c model_reasoning_effort=medium \
+      "$prompt" >"$out" 2>&1 < /dev/null
+    return $?
+  fi
+  return "$status"
+}
+
+run_graded_case() {
+  graded_scenario="$1"
+  graded_prompt="$2"
+  graded_function="$3"
+  graded_attempt=1
+  while [ "$graded_attempt" -le 2 ]; do
+    graded_out="$(mktemp "${TMPDIR:-/tmp}/mega-harness-${graded_scenario}-${graded_attempt}.XXXXXX")"
+    if run_spark_dry_run "$graded_out" "$graded_prompt"; then
+      graded_answer="$(mktemp "${TMPDIR:-/tmp}/mega-harness-${graded_scenario}-${graded_attempt}-answer.XXXXXX")"
+      answer_only "$graded_out" "$graded_answer"
+      graded_reason=""
+      if "$graded_function" "$graded_answer"; then
+        return 0
+      fi
+      if [ "$graded_attempt" -eq 1 ]; then
+        echo "$graded_scenario: verdict mismatch, retrying once" >&2
+      else
+        return 1
+      fi
+    elif [ "$graded_attempt" -eq 1 ]; then
+      echo "$graded_scenario: verdict mismatch, retrying once" >&2
+      graded_reason="$graded_scenario: dry-run invocation failed twice"
+    else
+      graded_reason="$graded_scenario: dry-run invocation failed twice"
+      return 1
+    fi
+    graded_attempt=$((graded_attempt + 1))
+  done
+  return 1
 }
 
 answer_only() {
@@ -282,6 +337,7 @@ fixture_field() {
     REQUIRE_ROLES) label='REQUIRE-ROLES: ' ;;
     REQUIRE_PROBES) label='REQUIRE-PROBES: ' ;;
     FORBID_PROBES) label='FORBID-PROBES: ' ;;
+    RUN_MODE) label='RUN-MODE: ' ;;
   esac
   fixture_block "$case_id" | sed -n "s/^$label//p" | sed -n '1p'
 }

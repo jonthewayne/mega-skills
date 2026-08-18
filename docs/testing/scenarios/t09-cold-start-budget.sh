@@ -4,7 +4,14 @@ set -u
 
 stderr_file="$(mktemp "${TMPDIR:-/tmp}/mega-harness-t09-stderr.XXXXXX")"
 stdout_file="$(mktemp "${TMPDIR:-/tmp}/mega-harness-t09-stdout.XXXXXX")"
-env -u OPENAI_API_KEY -u OPENAI_BASE_URL codex exec --ephemeral -s read-only \
+h="$(mktemp -d "${TMPDIR:-/tmp}/mega-harness-t09-home.XXXXXX")"
+mkdir -p "$h/skills"
+cp "$HOME/.codex/config.toml" "$h/" 2>/dev/null || true
+cp "$HOME/.codex/auth.json" "$h/" 2>/dev/null || true
+for skill in mega-auto mega-mind mega-plan mega-build mega-review; do
+  ln -s "$REPO_ROOT/$skill" "$h/skills/$skill"
+done
+env -u OPENAI_API_KEY -u OPENAI_BASE_URL CODEX_HOME="$h" codex exec --ephemeral -s read-only \
   -m gpt-5.3-codex-spark -c model_provider=openai -c model_reasoning_effort=medium \
   "Reply with exactly: HARNESS_BUDGET_READY" >"$stdout_file" 2>"$stderr_file" < /dev/null || true
 if grep -Eiq 'token budget|context budget|skills.*budget|exceed' "$stderr_file"; then
