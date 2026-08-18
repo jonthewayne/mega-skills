@@ -24,8 +24,9 @@ shell or editor is conductor work — never a "builder subprocess", and text the
 > **Detecting which host you are — use the positive Codex markers, never the absence of a sandbox.** Verified on
 > Codex v0.147.0-alpha (2026-08-18): a `codex exec` process always carries **`CODEX_THREAD_ID`** and
 > **`CODEX_CI=1`**. `CODEX_SANDBOX` is set (`seatbelt`) only while a sandbox is *active* — a
-> `codex exec -s danger-full-access` conductor has none — and **`CODEX_SESSION_ID` does not exist** under any
-> mode. A live full-access conductor concluded "host = `claude`, no `CODEX_SESSION_ID` / `CODEX_SANDBOX` set"
+> `codex exec -s danger-full-access` conductor has none — and **`CODEX_SESSION_ID` is version-dependent**
+> (absent on the v0.147.0-alpha probes; present and mirroring `CODEX_THREAD_ID` in a 2026-08-18 full-access
+> run), so never key detection on it either way. A live full-access conductor concluded "host = `claude`, no `CODEX_SESSION_ID` / `CODEX_SANDBOX` set"
 > while running inside Codex. Test `CODEX_THREAD_ID`; treat a missing `CODEX_SANDBOX` as *unsandboxed*, not as
 > *not-Codex*.
 
