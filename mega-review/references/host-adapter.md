@@ -192,13 +192,55 @@ env -u OPENAI_API_KEY -u OPENAI_BASE_URL \
 env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN -u ANTHROPIC_BASE_URL \
   -u CLAUDE_CODE_USE_BEDROCK -u CLAUDE_CODE_USE_MANTLE -u CLAUDE_CODE_USE_VERTEX \
   -u CLAUDE_CODE_USE_FOUNDRY -u CLAUDE_CODE_USE_ANTHROPIC_AWS \
-  "$CLAUDE_BIN" -p --model <model> [--effort <level>] "<REVIEW PROMPT>"
+  "$CLAUDE_BIN" -p --allowedTools "Bash,Read,Grep,Glob" \
+  --model <model> [--effort <level>] "<REVIEW PROMPT>" < /dev/null
 
 # Round 2+ — continue the SAME session:
 env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN -u ANTHROPIC_BASE_URL \
   -u CLAUDE_CODE_USE_BEDROCK -u CLAUDE_CODE_USE_MANTLE -u CLAUDE_CODE_USE_VERTEX \
   -u CLAUDE_CODE_USE_FOUNDRY -u CLAUDE_CODE_USE_ANTHROPIC_AWS \
-  "$CLAUDE_BIN" -p --continue "<FOLLOW-UP PROMPT>"
+  "$CLAUDE_BIN" -p --allowedTools "Bash,Read,Grep,Glob" \
+  --continue "<FOLLOW-UP PROMPT>" < /dev/null
+```
+
+#### The reviewer must be able to RUN the tests — `--allowedTools` is load-bearing
+
+Without it, `claude -p` denies every tool call, so the reviewer can only *read* the code and reason
+about what it would do. It will still find real defects — but its verdict is a **prediction**, not an
+observation, and it is blind to anything that only appears at runtime (an import that doesn't resolve,
+a dependency mismatch, a hang, environment-specific behavior). Verified 2026-08-17 on a repo with two
+seeded bugs: the tool-less reviewer found both and honestly labelled its own evidence *inferred*; the
+same model with `--allowedTools` ran `python3 -m unittest`, observed `FAILED (failures=2)`, and
+reported *executed*. Same findings, different epistemic status — take the one backed by a run.
+
+Three flag mechanics, all verified, all easy to get wrong:
+
+> **`--allowedTools` is VARIADIC — never put the prompt directly after it.** It accepts a
+> space-separated list, so it greedily swallows the next positional argument. Writing
+> `--allowedTools "Bash,Read" "<REVIEW PROMPT>"` consumes the prompt as a tool name and the run dies
+> with *"Input must be provided either through stdin or as a prompt argument when using --print"*.
+> Always follow it with another **flag** (as above, `--model` / `--continue`), never with the prompt.
+
+> **`< /dev/null` applies to `claude -p` too, not just `codex exec`.** Without it the CLI waits on
+> stdin and logs *"no stdin data received in 3s, proceeding without it"* — it recovers rather than
+> hanging, unlike Codex, but it costs 3 s on every single round for nothing.
+
+> **`Bash` is granted unscoped on purpose.** Scoping to a runner (`Bash(python3:*)`) looks safer and
+> isn't: `python3 -c "open('f','w').write(...)"` writes to the worktree anyway — **verified, the probe
+> file landed.** Scoping only breaks the reviewer on projects that test with pytest/npm/cargo/go while
+> blocking nothing. The sandbox already confines writes to the session cwd; the residual risk is a
+> reviewer that "helpfully" edits what it found, which corrupts the loop because you can no longer
+> tell whether the builder or the reviewer wrote a fix.
+
+**So enforce `reviewer ≠ writer` by detection, not by permission.** Capture the worktree state before
+the review and re-check it after; a reviewer that modified anything is a protocol violation — say so
+and discard that round rather than silently accepting the edit.
+
+```bash
+BEFORE="$(git -C "$WORKTREE" status --porcelain; git -C "$WORKTREE" rev-parse HEAD)"
+# … run the reviewer …
+[ "$(git -C "$WORKTREE" status --porcelain; git -C "$WORKTREE" rev-parse HEAD)" = "$BEFORE" ] \
+  || echo "PROTOCOL VIOLATION: reviewer modified the worktree — discard this round"
 ```
 
 ### Gateway as reviewer (`code-reviewer=gateway/…` — explicit only)
