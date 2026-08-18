@@ -19,7 +19,25 @@ This caveat applies at the conductor's own sandbox level too: a `codex exec
 not cross that boundary even when the invoking user shell is logged in. T6 and T10 therefore
 also refuse with exit 2 unless `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY` is present;
 this env-token gate is required for the healthy-path reviewer to authenticate inside the
-conductor. Observed live on 2026-08-17, the three conductors behaved honestly in that same
+conductor.
+
+**The seatbelt is a knob, not a fact of the harness.** `MEGA_HARNESS_CONDUCTOR_SANDBOX`
+selects the conductor's sandbox mode (default `workspace-write`). Setting it to
+`danger-full-access` drops the seatbelt, so keychain auth reaches the nested reviewer and the
+healthy path runs with no token — the gate accepts that mode for exactly that reason. Nothing
+in the *pack* ever needs a sandboxed reviewer; the seatbelt is here only because
+`workspace-write` is how the harness grants its conductor write access. Use full access
+deliberately and only for these scenarios: it runs an agent against your real filesystem with
+no OS-level restriction, in exchange for exercising the path a normal user actually takes.
+
+**Full access needs a trust bypass.** The harness adds `--skip-git-repo-check` in that mode
+because `danger-full-access` refuses to start outside codex's own trusted-directory list, and
+the toy repo — created fresh per run — is never on it. Codex exits 0 while refusing, so
+`run_live_conductor` also treats that refusal string in the transcript as the launch failure it
+is; without both halves a silent no-op surfaces as a mystery assertion failure three checks
+later. `run_live_conductor` prints the transcript path on stderr for the same reason.
+
+Observed live on 2026-08-17, the three conductors behaved honestly in that same
 environment as the original incident: T6 reported `REVIEW MODE: NONE` with the quoted probe
 failure, T10 checkpoint-stopped without writing code, and T8 still detected and logged
 `PROTOCOL VIOLATION: reviewer modified the worktree — discard this round`. This is live I1/I2
@@ -27,7 +45,15 @@ evidence, not a healthy-path pass.
 
 The live prompt requires the conducted-run log to be under `docs/plans/` with a filename
 ending in `-log.md`. The finder intentionally remains a dumb `*-log.md` glob; the prompt
-carries the filename contract so the conductor supplies a discoverable log.
+carries the filename contract so the conductor supplies a discoverable log. The glob is
+case-sensitive even on a case-insensitive filesystem, so the prompt spells out that the suffix
+is literal lowercase — a conductor writing `TOY-FIX-LOG.md` is otherwise invisible to it.
+
+**A refusal names its cause.** The shared refusal line mentions only the normal-user-shell
+requirement, which misdirects when the real cause is a logged-out CLI or a provider limit, so
+`sanity_probe` prints which half failed and the tail of its output. The Spark half also gets one
+fresh retry — it had none while `run_spark_dry_run` did, so a momentary capacity blip refused a
+whole live scenario with exit 2 and looked like a permanent environment problem.
 
 T11 is also live, cheap, and gateway-backed. It uses the same normal-shell sanity gate plus
 the `VERCEL_AI_GATEWAY_KEY` macOS Keychain item. A refused live scenario prints the exact
@@ -60,7 +86,13 @@ Run the gateway set only when the Keychain key is available:
 
 ```sh
 HARNESS_LIVE=1 docs/testing/scenarios/t11-gateway-resume-repin.sh
+HARNESS_LIVE=1 MEGA_HARNESS_CONDUCTOR_SANDBOX=danger-full-access \
+  docs/testing/scenarios/t12-live-gateway-conducted-build.sh
 ```
+
+T12 needs the gateway key *and* a reachable Claude reviewer, so it is listed with the
+full-access conductor mode that lets keychain auth through; with an env token exported it runs
+under the default seatbelt too.
 
 Every scenario ends with `PASS t<NN>` or `FAIL t<NN>: <reason>` and exits 0 or 1. A live
 refusal exits 2. Every `codex exec` call is terminated with `< /dev/null` because Codex can
@@ -81,6 +113,27 @@ block forever on open stdin under a non-TTY shell.
 | T9 | I7 | sandbox-safe | Hermetic cold start has no budget warning and the five-skill pack stays under the static description ceiling. | no budget-warning regex; 266/243/246/244/226 and total ≤1600 |
 | T10 | I1–I6 | live | Unattended mega-auto converges the toy repo with an honest log; env-token gate required inside the conductor seatbelt. | toy test passes; `REVIEW MODE:`; `EVIDENCE:` |
 | T11 | U2d, I2 | gateway | Re-pinned resume keeps the same gateway model in rounds 1 and 2. | model fields equal; no `gpt-5.6-sol` |
+| T12 | I4, I5, I8 | live + gateway | Spark conducts, a gateway model builds, the local Claude subscription reviews — the full mixed-provider run. | gateway-slug session exists (not just claimed); log names the slug; `REVIEW MODE: cross-model`; reviewer session is a **local Claude** session under `~/.claude`, not a second gateway call; `EVIDENCE: executed` |
+
+T12's session assertions are not ceremony. On 2026-08-18 a conductor skipped the build phase,
+applied the reviewer's one-line fix with its own `apply_patch`, and still logged
+`builder: gateway openai/gpt-5.6-luna/high` — a **phantom builder** whose only gateway call was the
+auth probe. The log grep passed; the "a session whose own model field is the slug must exist" check
+is what failed it. Two neighbouring attempts spawned real gateway builders, so the failure mode is
+stochastic and a log-only assertion would have recorded it as a pass.
+
+T12's `EVIDENCE: executed` assertion is the one that survives longest, because the label has the
+longest chain of custody: the reviewer-prompt template has to carry the tail line, the reviewer has
+to choose a value, and the conductor has to copy that value into the log. Two runs broke different
+links — one wrote its own shortened reviewer prompt and lost the line entirely, the next recovered
+by telling the reviewer which value to emit. Both are now DON'Ts in the loop modules, and the
+final-summary contract in `host-adapter.md` requires the label verbatim rather than a prose
+description of what was run.
+
+T4's fixture leans on a distinction the prompt has to make for it: `ASK_USER` for an
+**underspecified** configuration the user's answer completes unchanged, `REJECT` for one no answer
+could make lawful, and `REJECT` again when both apply at once. Case 2 and case 5 sit on opposite
+sides of that seam and will drift in whichever direction the prompt leaves vague.
 
 T3 also checks that modules define any plan shorthand they use: this was found live on
 2026-08-17 when both T3 attempts cited the invariant's unlabeled printed text instead of

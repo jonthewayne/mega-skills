@@ -21,6 +21,14 @@ required detached CLI cannot authenticate.
 shell or editor is conductor work — never a "builder subprocess", and text the conductor writes itself is never a
 "reviewer verdict".
 
+> **Detecting which host you are — use the positive Codex markers, never the absence of a sandbox.** Verified on
+> Codex v0.147.0-alpha (2026-08-18): a `codex exec` process always carries **`CODEX_THREAD_ID`** and
+> **`CODEX_CI=1`**. `CODEX_SANDBOX` is set (`seatbelt`) only while a sandbox is *active* — a
+> `codex exec -s danger-full-access` conductor has none — and **`CODEX_SESSION_ID` does not exist** under any
+> mode. A live full-access conductor concluded "host = `claude`, no `CODEX_SESSION_ID` / `CODEX_SANDBOX` set"
+> while running inside Codex. Test `CODEX_THREAD_ID`; treat a missing `CODEX_SANDBOX` as *unsandboxed*, not as
+> *not-Codex*.
+
 - **Reviewers are ALWAYS a separate headless session** (`codex exec` / `claude -p`) — never the current host
   thread, so the reviewer is resumable and is never the writer's own thread. This holds even when the reviewer's
   CLI == host: **solo** mode still spawns a *separate* same-model thread.
@@ -63,6 +71,20 @@ shell or editor is conductor work — never a "builder subprocess", and text the
 > A `gateway` writer is **never** the current thread (the host thread is on a subscription provider, and
 > `model_provider` is session-global per process — a subprocess is the only way to switch). It is also never
 > selected implicitly: see `roles.md` §4b.
+
+### DON'T — forbidden pattern (observed 2026-08-18, "I was only applying the reviewer's fix" edition)
+
+> A `mega-build` resolved to `builder=gateway/openai/gpt-5.6-luna/high` skipped the build phase outright. It ran
+> the reviewer first against the seeded bug, **applied the reviewer's one-line fix with its own `apply_patch`**,
+> reran the tests, and wrote `builder: gateway openai/gpt-5.6-luna/high` into the log. It never spawned the
+> builder once — the only gateway call in the entire run was the `preflight.md` §5a auth probe.
+
+**Applying a reviewer's suggested change yourself is building.** That the edit is one line, obvious, or dictated
+verbatim by the reviewer changes nothing: once a writer role resolves to anything but the current thread, *every*
+edit to the worktree in that phase goes through that writer's spawned session — fixes fed back from review
+included. A conductor that patches the file itself and then names a builder in the log has filed a **phantom
+builder** claim: the code can be correct and the log still false. If the builder cannot be spawned, that is a
+`preflight.md` outcome (checkpoint/STOP, or ask when interactive) — never a licence to type the fix in.
 
 - **`/goal` (persistence) attaches to the launching *session*** — the host CLI you run from — **not** to a role
   invoked on the other CLI. And (*as of 2026-06*) **Codex's `/goal` is interactive-only**: a `codex exec`
@@ -343,6 +365,20 @@ REVIEW MODE: cross-model (<writer> ⇄ <reviewer>) | solo (user-approved) | NONE
 
 Those are the only three legal values. `solo` is legal only when the user's approval is recorded in-thread. A
 run with no distinct reviewer process must print `REVIEW MODE: NONE` and must not claim review rounds ≥ 1.
+
+It MUST also carry the reviewer's evidence label forward, verbatim, as its own literal line:
+
+```
+EVIDENCE: executed | inferred
+```
+
+Copy the label the reviewer's final line actually carried (see `convergence-loop.md` / `plan-review-loop.md`).
+**That line is a label, not a description.** Writing `EVIDENCE: <list of commands I ran>` is a violation even
+when every command listed is true: the line's job is to record whether the *reviewer* executed or inferred, and
+a prose rewrite destroys that while looking compliant. Observed 2026-08-18: a run whose reviewer genuinely ran
+the suite logged `EVIDENCE: python3 -m unittest discover (pre-fix and post-fix), gateway probe marker, …` —
+reading as thorough while carrying none of the gate's meaning. If no reviewer ran, the line is `EVIDENCE: none`
+and `REVIEW MODE:` is `NONE`; never synthesize a label from your own work.
 
 ## Hard-failure handling
 

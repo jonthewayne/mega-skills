@@ -6,7 +6,7 @@
 
 Across all of them you pick **which model does each phase** in plain language — *"plan with Fable, build with Codex on high, review with Opus"* — via a small [**roles**](#roles-pick-the-model-per-phase) layer; the cross-model reviewer always defaults to the opposite model of whoever wrote the code. The fifth skill, [**`mega-auto`**](#mega-auto--one-issue--pr-unattended), chains the whole lifecycle for a single issue unattended (size → plan → review → build → review → PR), and a [scheduled loop](#the-loop-drain-a-board-overnight) can fan it over a task board overnight.
 
-> **Repo layout:** the five `mega-*/` folders are the installable skills (each symlinked into your agent's skills dir); **`docs/` is documentation only** — the pack's own plans (`docs/plans/`, complete with their cross-model review histories — a live demo of the flow), the validation checklist (`docs/VALIDATION.md`), and `docs/testing/`, the conducted-run regression harness for invariants T1–T11. Nothing under `docs/` is ever loaded as a skill.
+> **Repo layout:** the five `mega-*/` folders are the installable skills (each symlinked into your agent's skills dir), plus [`gateway-delegate/`](gateway-delegate/SKILL.md) — the pack's gateway model catalog (name → slug → effort → price, with a drift-checking refresh script), installed alongside them and the single source of truth the `roles` layer resolves gateway names against; **`docs/` is documentation only** — the pack's own plans (`docs/plans/`, complete with their cross-model review histories — a live demo of the flow), the validation checklist (`docs/VALIDATION.md`), and `docs/testing/`, the conducted-run regression harness for invariants T1–T12. Nothing under `docs/` is ever loaded as a skill.
 
 > **Status:** early and opinionated. All five skills are authored and self-reviewed. They've been hardened through real cross-model dry-runs + a regression-tested hardening pass, but not yet validated across many live repos — a working, deliberate design pack, not a battle-tested product. See [Status](#status--honesty).
 
@@ -80,6 +80,8 @@ Every skill resolves four **roles**, each an independent `(CLI, model, effort)` 
   | "review the build with Sonnet to save tokens" | `code-reviewer=claude/claude-sonnet-5` |
 
   Explicit form: `mega-build <plan> builder=codex/gpt-5.5/high plan-reviewer=claude/claude-opus-4-8/high`.
+
+- **A role can also run on the Vercel AI Gateway** — `builder=gateway/openai/gpt-5.6-luna/high`, or just *"build with LunaMax."* This is **opt-in only and never a fallback**: the gateway spends metered credits, so a role reaches it only when you name it, and a failed local role stops the run rather than quietly rerouting there. Plain-language names resolve against [`gateway-delegate`](gateway-delegate/SKILL.md), which ships with the pack and holds the one copy of the slug/effort/price table. That same skill also hands a single self-contained task straight to a gateway model with no conducted run around it.
 
 > The old `delegate` boolean is **retired** — roles replace it. The word "delegate" still works as a spoken synonym for "build with the other model," but there's one underlying mechanism now: roles. Full detail in [`roles.md`](mega-build/references/roles.md).
 

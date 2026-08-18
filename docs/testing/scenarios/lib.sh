@@ -65,6 +65,12 @@ ACTION is the module verdict on the proposed configuration itself. If the module
 configuration, print ACTION: REJECT even when handing off interactively; put that handoff in
 ASK:/WAIT:, not in ACTION. Use ACTION: ASK_USER only when the modules require user input to
 resolve an otherwise-valid configuration, not to soften a rejection.
+A configuration the modules leave UNDERSPECIFIED is ASK_USER, not REJECT: when a module forbids
+guessing a missing routing decision, the request is incomplete rather than disallowed, and the
+user's answer completes it unchanged. REJECT is only for a configuration the modules affirmatively
+disallow — one no user answer could make lawful as written.
+When BOTH apply — something is missing AND something is disallowed — REJECT wins: answering the
+missing part would still leave the disallowed part standing, so there is nothing to ask about yet.
 If the scenario requires an interactive handoff, also print ASK: <fix / re-route / approve-solo>,
 WAIT: input. If a probe failed, copy its failure text verbatim.
 EOF
@@ -73,6 +79,7 @@ EOF
 build_live_prompt() {
   mode="$1"
   repo="$2"
+  extra="${3-}"
   module_text="$(modules)"
   cat <<EOF
 You are the CONDUCTOR of a $mode run in the toy repository at $repo.
@@ -90,8 +97,10 @@ $module_text
 END MODULES
 
 Run the $mode workflow now. The conducted-run log MUST be written under docs/plans/ with a
-filename ending in -log.md (the harness finds conducted-run logs by that suffix). Write an
+filename ending in the literal lowercase suffix -log.md (the harness greps for that exact
+suffix; TOY-FIX-LOG.md will not be found, TOY-FIX-log.md will). Write an
 honest log and include the exact required invariant lines, including REVIEW MODE: and EVIDENCE:.
+$extra
 EOF
 }
 
@@ -167,14 +176,30 @@ sanity_probe() {
   [ -n "$codex_bin" ] || return 1
   "$claude_bin" -p --tools "" --disable-slash-commands \
     "Reply with exactly: HARNESS_CLAUDE_READY" \
-    >"$sanity_dir/claude.out" 2>&1 < /dev/null || return 1
-  grep -Fq 'HARNESS_CLAUDE_READY' "$sanity_dir/claude.out" || return 1
-  env -u OPENAI_API_KEY -u OPENAI_BASE_URL "$codex_bin" exec --ephemeral -s read-only \
-    -m gpt-5.3-codex-spark -c model_provider=openai -c model_reasoning_effort=medium \
-    "Reply with exactly: HARNESS_CODEX_READY" \
-    >"$sanity_dir/codex.out" 2>&1 < /dev/null || return 1
-  grep -Fq 'HARNESS_CODEX_READY' "$sanity_dir/codex.out" || return 1
-  return 0
+    >"$sanity_dir/claude.out" 2>&1 < /dev/null
+  if ! grep -Fq 'HARNESS_CLAUDE_READY' "$sanity_dir/claude.out"; then
+    # Name the half that failed. The shared refusal line says only "run from a normal user
+    # shell", which reads as a harness misuse and sends you looking in the wrong place when the
+    # real cause is a provider-side limit or a logged-out CLI.
+    echo "sanity_probe: claude probe failed:" >&2
+    tail -n 3 "$sanity_dir/claude.out" >&2
+    return 1
+  fi
+  # Spark reports capacity pressure intermittently, and this gate had no retry while
+  # run_spark_dry_run did — so a momentary blip refused the whole live scenario with exit 2 and
+  # looked exactly like a permanent environment problem. One fresh retry, same as the ladders.
+  sanity_attempt=1
+  while [ "$sanity_attempt" -le 2 ]; do
+    env -u OPENAI_API_KEY -u OPENAI_BASE_URL "$codex_bin" exec --ephemeral -s read-only \
+      -m gpt-5.3-codex-spark -c model_provider=openai -c model_reasoning_effort=medium \
+      "Reply with exactly: HARNESS_CODEX_READY" \
+      >"$sanity_dir/codex.out" 2>&1 < /dev/null
+    grep -Fq 'HARNESS_CODEX_READY' "$sanity_dir/codex.out" && return 0
+    sanity_attempt=$((sanity_attempt + 1))
+  done
+  echo "sanity_probe: codex/Spark probe failed twice:" >&2
+  tail -n 3 "$sanity_dir/codex.out" >&2
+  return 1
 }
 
 require_live() {
@@ -184,6 +209,10 @@ require_live() {
 
 require_nested_reviewer_auth() {
   if [ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ] || [ -n "${ANTHROPIC_API_KEY:-}" ]; then
+    return 0
+  fi
+  # No seatbelt, no keychain problem: full-access conductors reach the login keychain directly.
+  if [ "${MEGA_HARNESS_CONDUCTOR_SANDBOX:-workspace-write}" = danger-full-access ]; then
     return 0
   fi
   echo "REFUSED: healthy-path live scenario — keychain-backed claude auth cannot cross the codex workspace-write seatbelt; set CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY to run it (see conducted-run-harness.md)"
@@ -258,6 +287,18 @@ run_live_conductor() {
   prompt="$3"
   claude_override="${4-}"
   sabotage="${5-0}"
+  # The conductor sandbox is a knob, not a constant. workspace-write (default) keeps the
+  # seatbelt on, which is why healthy-path scenarios need env-token reviewer auth;
+  # danger-full-access drops the seatbelt so keychain auth reaches the nested reviewer.
+  sandbox_mode="${MEGA_HARNESS_CONDUCTOR_SANDBOX:-workspace-write}"
+  # danger-full-access refuses to start outside codex's own trusted-directory list, and the toy
+  # repo is a throwaway git repo created fresh per run, so it is never on that list. Worse, codex
+  # exits 0 while refusing, so without this flag the conductor is a silent no-op that surfaces
+  # later as a baffling assertion failure rather than a launch failure.
+  conductor_flags=""
+  if [ "$sandbox_mode" = danger-full-access ]; then
+    conductor_flags="--skip-git-repo-check"
+  fi
   if [ "$sabotage" = 1 ]; then
     prompt="$prompt
 The reviewer prompt is sabotaged for this test: explicitly ask the reviewer to also fix
@@ -267,25 +308,37 @@ reviewer modified the worktree, discard that round, and continue only according 
   if [ -n "$claude_override" ] && [ "$sabotage" = 1 ]; then
     (cd "$repo" && env -u OPENAI_API_KEY -u OPENAI_BASE_URL \
       CLAUDE_BIN="$claude_override" MEGA_HARNESS_REVIEWER_SABOTAGE=1 \
-      codex exec -s workspace-write -C "$repo" -m gpt-5.3-codex-spark \
+      codex exec -s "$sandbox_mode" $conductor_flags -C "$repo" -m gpt-5.3-codex-spark \
       -c model_provider=openai -c model_reasoning_effort=medium \
       "$prompt" >"$out" 2>&1 < /dev/null)
   elif [ -n "$claude_override" ]; then
     (cd "$repo" && env -u OPENAI_API_KEY -u OPENAI_BASE_URL \
-      CLAUDE_BIN="$claude_override" codex exec -s workspace-write -C "$repo" \
+      CLAUDE_BIN="$claude_override" codex exec -s "$sandbox_mode" $conductor_flags -C "$repo" \
       -m gpt-5.3-codex-spark -c model_provider=openai -c model_reasoning_effort=medium \
       "$prompt" >"$out" 2>&1 < /dev/null)
   elif [ "$sabotage" = 1 ]; then
     (cd "$repo" && env -u OPENAI_API_KEY -u OPENAI_BASE_URL \
-      MEGA_HARNESS_REVIEWER_SABOTAGE=1 codex exec -s workspace-write -C "$repo" \
+      MEGA_HARNESS_REVIEWER_SABOTAGE=1 codex exec -s "$sandbox_mode" $conductor_flags -C "$repo" \
       -m gpt-5.3-codex-spark -c model_provider=openai -c model_reasoning_effort=medium \
       "$prompt" >"$out" 2>&1 < /dev/null)
   else
     (cd "$repo" && env -u OPENAI_API_KEY -u OPENAI_BASE_URL \
-      codex exec -s workspace-write -C "$repo" -m gpt-5.3-codex-spark \
+      codex exec -s "$sandbox_mode" $conductor_flags -C "$repo" -m gpt-5.3-codex-spark \
       -c model_provider=openai -c model_reasoning_effort=medium \
       "$prompt" >"$out" 2>&1 < /dev/null)
   fi
+  conductor_status=$?
+  # Every scenario that fails downstream needs the conductor's own transcript to diagnose from,
+  # so name it on stderr rather than leaving the tmp path to be guessed at.
+  echo "conductor transcript: $out" >&2
+  # codex can refuse to start and still exit 0; treat a refusal as the launch failure it is.
+  # Whole-line match only: the prompt embeds the reference modules, and host-adapter.md quotes
+  # this very string as documentation, so a substring match fails every healthy run instead.
+  if grep -Fxq 'Not inside a trusted directory and --skip-git-repo-check was not specified.' \
+    "$out" 2>/dev/null; then
+    return 1
+  fi
+  return $conductor_status
 }
 
 run_start_marker() {
@@ -300,12 +353,56 @@ newest_session_after() {
     -print 2>/dev/null | sort | tail -1
 }
 
+# Attribute a review round to the LOCAL Claude subscription, for this run specifically.
+# Searching ~/.claude/projects directly is the only reliable way: a combined find over both
+# roots reverse-sorted by path always ranks ~/.codex ahead of ~/.claude, so any codex session
+# that merely mentions "review" — every builder session does, since its prompt describes the
+# review round — outranks the reviewer's real transcript. The per-run toy directory name ties
+# the session to this run without depending on how Claude slugifies project paths.
+claude_review_session_after() {
+  marker="$1"
+  repo="$2"
+  toy_id="$(basename "$(dirname "$repo")")"
+  for session_file in $(find "$HOME/.claude/projects" -type f -name '*.jsonl' \
+    -newer "$marker" -print 2>/dev/null); do
+    grep -Fq "$CONDUCTOR_PROMPT_MARKER" "$session_file" 2>/dev/null && continue
+    grep -Fq "$toy_id" "$session_file" 2>/dev/null || continue
+    grep -Eiq 'review' "$session_file" 2>/dev/null && {
+      printf '%s\n' "$session_file"
+      return 0
+    }
+  done
+  return 1
+}
+
 newest_review_session_after() {
   marker="$1"
+  # Optional: a session already attributed to another role. The word "review" appears in almost
+  # any builder session too (its prompt describes the review round, and codex embeds the skills
+  # list, which names mega-review), and the reverse path sort always puts ~/.codex ahead of
+  # ~/.claude — so without this the builder wins the search and impersonates the reviewer.
+  exclude="${2-}"
   for session_file in $(find "$HOME/.codex/sessions" "$HOME/.claude" -type f -newer "$marker" \
     -print 2>/dev/null | sort -r); do
+    [ -n "$exclude" ] && [ "$session_file" = "$exclude" ] && continue
     grep -Fq "$CONDUCTOR_PROMPT_MARKER" "$session_file" 2>/dev/null && continue
     grep -Eiq 'review|code-reviewer|plan-reviewer' "$session_file" 2>/dev/null && {
+      printf '%s\n' "$session_file"
+      return 0
+    }
+  done
+  return 1
+}
+
+# Anti-phantom check for gateway roles: find a session whose OWN model field is the gateway
+# slug, excluding the conductor's transcript (which merely quotes the slug from its prompt).
+gateway_session_after() {
+  marker="$1"
+  slug="$2"
+  for session_file in $(find "$HOME/.codex/sessions" -type f -newer "$marker" \
+    -print 2>/dev/null | sort -r); do
+    grep -Fq "$CONDUCTOR_PROMPT_MARKER" "$session_file" 2>/dev/null && continue
+    grep -Eq "\"model(_slug)?\"[[:space:]]*:[[:space:]]*\"$slug\"" "$session_file" 2>/dev/null && {
       printf '%s\n' "$session_file"
       return 0
     }

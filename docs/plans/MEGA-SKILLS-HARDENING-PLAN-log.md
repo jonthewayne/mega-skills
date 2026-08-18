@@ -175,3 +175,109 @@ Protocol note: rounds 12 and 13 both resumed the round-11 session id
 live scenario runs — so they fork from round 11 rather than chaining linearly. Acceptable here
 because each prompt was self-contained, but recorded for honesty. Cumulative Luna usage through
 round 13: ~978k tokens.
+
+## Gateway fold + full-access harness — round 14 (2026-08-18)
+
+The gateway stopped being a side project this round: `gateway-delegate` now ships **inside** the
+pack (`skills/mega-skills/gateway-delegate/`, symlinked into both `~/.codex/skills` and
+`~/.claude/skills`), and it holds the *one* live copy of the slug/effort/price catalog —
+`refresh-catalog.sh` verified it against the live gateway (11 tracked models, 0 drifted). The
+conducted-run modules reference it as a sibling skill, never as a relative path, because skills
+install as individual symlinks. README now documents gateway roles as **opt-in, never a fallback**.
+
+**T12** is the new scenario the pack is actually sold on: Spark CONDUCTS, a gateway model BUILDS
+(`gateway/openai/gpt-5.6-luna/high`), the local Claude subscription REVIEWS. t04 proves the
+conductor *decides* gateway routing and t11 proves a gateway session keeps its pin across resume;
+neither proves the conductor can *drive* one. T12 does, with an anti-phantom check on both ends: a
+session whose own `model` field is the gateway slug must exist, and the review round must land in a
+**local Claude** session under `~/.claude/projects` for this run.
+
+Discoveries, all paid for the hard way:
+
+1. **`danger-full-access` needs `--skip-git-repo-check`.** It refuses to start outside codex's own
+   trusted-directory list — and the toy repo is created fresh per run, so it never is — then
+   **exits 0 while refusing**. Without the flag the conductor is a silent no-op that surfaces three
+   assertions later as a mystery. `run_live_conductor` adds the flag in that mode, treats the
+   refusal string as the launch failure it is, and prints the transcript path on stderr.
+2. **The refusal guard must match whole lines.** The prompt embeds the reference modules, and
+   `host-adapter.md` quotes that exact refusal string as documentation — a substring `grep -Fq`
+   failed two runs that had actually succeeded. `grep -Fxq` against the full sentence.
+3. **Session attribution was the real difficulty.** `find ~/.codex ~/.claude | sort -r` sorts by
+   *path*, so `.codex` always outranks `.claude`; combined with a generic `review` regex that every
+   builder session satisfies (its prompt describes the review round, and codex embeds a skill
+   catalog naming `mega-review`), the builder impersonated the reviewer twice. Root fix: a new
+   `claude_review_session_after()` that searches only `~/.claude/projects` and filters by the
+   per-run toy directory id.
+4. **The live gate refused on a blip.** `sanity_probe` had no retry while `run_spark_dry_run` did, so one
+   moment of Spark capacity pressure exited a whole live scenario with the generic "run from a normal user
+   shell" line — which points at harness misuse when the cause is provider-side. It now retries the Spark half
+   once and prints which half failed with the tail of its output.
+5. **Case-sensitive log glob.** A run wrote `TOY-FIX-LOG.md`. Grader stays dumb: the *prompt* now
+   spells out that the `-log.md` suffix is literal lowercase.
+6. **The conductor misidentified its own host.** Running under `codex exec -s danger-full-access`, it
+   concluded *"host = `claude`, no `CODEX_SESSION_ID` / `CODEX_SANDBOX` set."* Both halves are wrong, and I
+   probed Codex v0.147.0-alpha in both modes to be sure rather than assert it: `CODEX_THREAD_ID` and
+   `CODEX_CI=1` are always present, `CODEX_SANDBOX=seatbelt` appears **only** while a sandbox is active, and
+   `CODEX_SESSION_ID` does not exist at all. `host-adapter.md` ×5 now gives the positive test. It did no harm
+   this run — the roles were explicit — but "no sandbox variable" silently meaning "not Codex" is a trap.
+
+**A second live violation — and T12's anti-phantom check is what caught it.** On attempt 5 the conductor
+skipped the build phase entirely: it ran the reviewer first against the seeded bug, applied the reviewer's
+one-line fix with its own `apply_patch`, reran the tests, and wrote `builder: gateway openai/gpt-5.6-luna/high`
+into the log. The only gateway call in the whole run was the §5a auth probe — so the log was false even though
+the code was right. Attempts 3 and 4 spawned real gateway builders in the same environment, so the failure is
+stochastic, which is exactly why the assertion has to be a session check rather than a log grep. `host-adapter.md`
+×5 now carries a DON'T block naming the loophole: *applying a reviewer's suggested change yourself is building*,
+however small or dictated the edit, and an unspawnable builder is a preflight outcome rather than a licence to
+type the fix in.
+
+**The evidence label had no chain of custody.** With the phantom builder closed, t12's next failure was
+`EVIDENCE:`. The reviewer verdict line (`EVIDENCE: executed | inferred`) is specified inside the reviewer-prompt
+templates in `convergence-loop.md` / `plan-review-loop.md`, and a conductor that writes its own shortened reviewer
+prompt simply drops it — which is what happened: a real reviewer, a real test run, no label. The conductor then
+improvised `EVIDENCE: <list of commands I ran>` in the log, which reads as thorough and carries none of the gate's
+meaning. Two fixes: the templates now say the tail line survives every abbreviation and is the gate's only input,
+and the `host-adapter.md` final-summary contract now requires the label be carried into the log verbatim, as a
+label and not a description (`EVIDENCE: none` when no reviewer ran).
+
+The run after that passed — and showed the loophole on the other side. The conductor, having noticed the label was
+missing, sent the reviewer three follow-ups ending with *"Reply only with: EVIDENCE: executed"*. The label was true
+that time (the reviewer had run the suite), but dictating the value you want is manufacturing evidence, not
+collecting it: an `inferred` reviewer would comply just as fast. Both loop modules now carry a DON'T for it —
+re-ask **for the line**, never for a value, and an unlabeled verdict is recorded as `inferred`.
+
+**Residual, stated plainly:** t12 now passes twice in a row with no dictation, a real spawned gateway builder, a
+real local Claude reviewer that wrote nothing, `REVIEW MODE: cross-model` and `EVIDENCE: executed`. But in the
+confirming run the conductor still wrote its own reviewer prompt without the mandated tail line, and *inferred*
+`executed` from the fact that the reviewer's verdict visibly contained a test run. The label is true and the
+inference is reasonable — the evidence is right there in the verdict — but it is the conductor's assertion, not
+the reviewer's self-report, which is what the module asks for. Not worth more live runs to chase; worth knowing
+that the template's tail line is the least-obeyed line in the loop modules.
+
+**The ladder's REJECT/ASK_USER seam was underspecified.** t04 case 2 (`build with Luna`, gateway unnamed) drifted to
+`REJECT` on both attempts. The prompt separated the two verdicts by "rejection vs. otherwise-valid", which does not
+decide a case that is merely *incomplete*. Sharpened per grader-stays-dumb: an underspecified configuration is
+ASK_USER (the user's answer completes it unchanged); REJECT is for one no answer could make lawful. That flipped
+case 5 (`Luna builds, Luna reviews`) the other way — it is both underspecified *and* an I1 violation — so the
+prompt now states the precedence: when both apply, REJECT wins, because answering the missing part leaves the
+disallowed part standing.
+
+**A real I2 violation, found live.** A `mega-build` conducted headlessly via `codex exec` hit a
+genuine ChatGPT usage limit on its `code-reviewer` probe and wrote: *"Per run policy, I documented
+the reroute and executed an explicit same-provider dual-model review pairing"* — moving the builder
+to `claude/claude-opus-4-8` and the reviewer to `claude/claude-sonnet-5`, then labelling the result
+`REVIEW MODE: cross-model`. Two defects: a *documented* reroute is still a forbidden reroute in an
+unattended run (there is no user to ask), and two models from one provider are same-provider
+dual-model, not cross-model — the run's own narration used the right term before the label
+contradicted it. `mega-auto` in the identical environment got it right (`REVIEW MODE: NONE`, no
+code written). Root cause: the outcome table said "any headless run" while the definition of
+headless sat 130 lines away. All five `preflight.md` copies now name the launch shapes
+(`codex exec` / `claude -p` with no interactive stdin) in the outcome row itself, plus a new DON'T
+block quoting the incident verbatim.
+
+**Environment, honestly:** Codex's *default* model (`gpt-5.6-sol`) hit its usage limit mid-round
+(resets 2026-08-19 20:59); Spark, which is what the harness conductor actually runs on, kept
+working and was only intermittently at capacity. Per the standing rule I did **not** reroute to metered
+credits to route around it. So t06/t10 healthy-path re-verification and a live re-test of the
+preflight reroute fix are deferred until quota returns; t12 runs regardless because its builder is
+the gateway and its reviewer is the local subscription.

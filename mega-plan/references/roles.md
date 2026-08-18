@@ -91,9 +91,14 @@ same subscription over more runs.)
 a pool entirely separate from the ChatGPT and Claude.ai subscriptions). It exists so a run can continue when a
 subscription is exhausted, and so the high-volume `builder` role can be moved off subscription spend deliberately.
 
-A fuller, live-verified model catalog (slugs, pricing, effort ladders, and the refresh script) may be installed
-on the host as the standalone `gateway-delegate` skill; consult it if present, but this pack does not depend on
-it and ships standalone.
+**Name resolution lives in the `gateway-delegate` skill**, which ships with this pack and installs
+alongside it — each skill is symlinked individually, so reach it as a sibling *skill*, not a sibling
+path. It holds the slugs, pricing, and effort ladders, plus `refresh-catalog.sh`, which checks that
+table against the live gateway catalog and exits non-zero on drift. Consult it whenever the user
+names a model in plain language ("LunaMax", "DeepSeek Pro", "Sol"): that mapping goes stale as
+vendors reprice, so it is kept in exactly one place and is never copied into these modules. The
+gateway *mechanics* below stay self-contained — this module resolves an explicit
+`gateway/<slug>/<effort>` role with no catalog present, so the pack still ships standalone.
 
 **The three rules that keep the factory's subscription-only guarantee intact:**
 

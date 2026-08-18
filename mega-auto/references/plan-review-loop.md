@@ -76,6 +76,22 @@ End the verdict with exactly one final line: `EVIDENCE: executed | inferred` —
 actually ran tests or read the files on disk this round; choose `inferred` if you reasoned from context.
 ```
 
+> **The `EVIDENCE:` tail line survives every abbreviation of this prompt.** These templates get trimmed for
+> small tasks — that is fine, but the final `EVIDENCE: executed | inferred` line is not part of what may be
+> cut. It is the *only* input the evidence gate below has: drop it and a CLEAN verdict can no longer be told
+> apart from a confident guess, and the gate silently stops existing. Observed 2026-08-18: a conducted run
+> wrote its own five-bullet reviewer prompt ("run the tests, report findings, say so if clean"), got a real
+> reviewer verdict with a real test run in it — and no label, because nothing asked for one.
+
+> **DON'T dictate the label to the reviewer.** The tail line is elicited by putting it *in the reviewer's
+> prompt* — the reviewer then chooses `executed` or `inferred` for itself. Sending a follow-up that names the
+> value you want ("End your response with the literal line `EVIDENCE: executed`", "Reply only with:
+> `EVIDENCE: executed`") does not collect evidence, it manufactures it: a reviewer that only reasoned from
+> context will comply just as readily as one that ran the suite. Observed 2026-08-18, three times in one run.
+> If a reviewer's verdict came back without the line, re-ask **for the line**, not for a value — and if it
+> still omits one, record `EVIDENCE: inferred` and say the reviewer did not label its verdict.
+
+
 **Delta-mode round-1 prompt** (substitute for the above when invoked from `plan-freshness.md`):
 
 ```

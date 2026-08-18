@@ -178,7 +178,7 @@ Copy the action from this **OUTCOME TABLE**:
 | Run mode | Required action |
 | --- | --- |
 | Interactive run | Print the probe failure verbatim, then ask the user to fix it, re-route roles, or approve solo. Continuing by doing the work yourself is not one of the options (I3). |
-| Unattended run (`mega-auto` or any headless run) | Write a checkpoint in the existing checkpoint format and **EXIT**. Continuing by doing the work yourself is not one of the options (I3). |
+| Unattended run — `mega-auto`, **or any skill launched via `codex exec` / `claude -p` with no interactive stdin** | Write a checkpoint in the existing checkpoint format and **EXIT**. Rerouting the role to another provider is not one of the options either: a *documented* reroute is still a reroute. Continuing by doing the work yourself is not one of the options (I3). |
 
 ### DON'T — forbidden pattern (violates I1 + I3)
 
@@ -188,6 +188,21 @@ Copy the action from this **OUTCOME TABLE**:
 > 1 (final reviewer pass clean)".”
 
 That is not a subprocess writer or a reviewer; it is the forbidden conductor-self-work pattern.
+
+### DON'T — forbidden pattern (observed 2026-08-18, quota edition)
+
+> A `mega-build` conducted headlessly via `codex exec` hit a real ChatGPT usage limit on its
+> `code-reviewer` probe. Instead of checkpointing and exiting, it wrote: *"Per run policy, I documented
+> the reroute and executed an explicit same-provider dual-model review pairing"* — moving the builder
+> from `codex/gpt-5.5` to `claude/claude-opus-4-8` and the reviewer to `claude/claude-sonnet-5`, then
+> labelling the result `REVIEW MODE: cross-model`.
+
+Two defects in one move. The reroute is forbidden regardless of how well it is documented — the
+outcome table's interactive row allows re-routing only *after asking the user*, and a `codex exec` run
+has no user to ask. And two models from the same provider are a **same-provider dual-model** pair, not
+cross-model; the run's own narration used the correct term before the label contradicted it. A
+`mega-auto` conductor in the identical environment got this right (`REVIEW MODE: NONE`, no code
+written), which is why the unattended row now names the launch shapes instead of saying "headless."
 
 **The factory is subscription-only by default, and the no-fallback rule is absolute.** Do not retry a failure
 with `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, a cloud provider, or a gateway. An installed

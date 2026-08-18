@@ -194,8 +194,11 @@ plumbing (Phase 1) works under Codex, everything downstream is high-confidence.
 The conducted-run invariants now have an automated regression harness in
 [`docs/testing/conducted-run-harness.md`](testing/conducted-run-harness.md): sandbox-safe T1–T5/T9
 run anywhere; live T6–T8/T10 need a normal shell, with T6/T10 additionally requiring env-token
-Claude auth because Keychain auth does not cross the conductor's seatbelt; T11 needs the
-gateway key.
+Claude auth because Keychain auth does not cross the conductor's seatbelt — or
+`MEGA_HARNESS_CONDUCTOR_SANDBOX=danger-full-access`, which removes the seatbelt that created the
+problem. T11 needs the gateway key; T12 needs both the gateway key and reviewer auth, since it
+is the full mixed-provider run — Codex conducts, a gateway model builds, the local Claude
+subscription reviews.
 
 **Adopted on both factory Macs, 2026-07-24:** Claude uses
 `CLAUDE_CODE_AUTO_COMPACT_WINDOW=250000` with `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=60`; Codex uses
