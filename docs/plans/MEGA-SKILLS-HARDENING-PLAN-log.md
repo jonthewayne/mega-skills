@@ -65,3 +65,25 @@ KEEP-list verified intact on review (command block, derived table + `refresh-cat
 warning, stdin/Keychain/zsh-ic/stderr traps, Interactive alternative, Setup, credits check, Verified
 live). Fable round 1 on the diff: CLEAN. Committed as the ONLY file in SoftwareFactory `5d1f4ed`
 (unrelated uncommitted work left untouched, per standing instruction). EVIDENCE: executed.
+
+### U6 — 2026-08-17 — DONE (4 rounds)
+
+Luna built the conducted-run regression harness: `docs/testing/conducted-run-harness.md`
+(sandbox caveat prominent, scenario table, grading checklist), `scenarios/lib.sh` + t01–t11
+(all `bash -n` clean, executable; live set refuses with exit 2 unless `HARNESS_LIVE=1` +
+sanity probe; t11 additionally requires the Keychain gateway key), and the authoritative T4
+fixture `fixtures/gateway-ladder-2026-08-17.md` (7 plan-verbatim cases + the T11 observed
+resume-model-drop failure shape). Fable rounds: R1 — MUST: assertions graded the full codex
+transcript, which echoes the prompt + inlined modules (host-adapter literally contains
+`REVIEW MODE: cross-model` and the U2(b) ⚠ line → spurious FAILs and spurious PASSes);
+MUST: t04 byte-diffed free-form ROLES/PROBES prose the model never sees; SHOULD: t06's
+review-session finder could match the conductor's own session. R2 — fixed via `answer_only`
+(last exact `codex` marker line, verified against a real capture), fixture converted to
+REQUIRE/FORBID token grading (ACTION stays byte-for-byte), conductor-marker session
+exclusion; but the new FORBID grep scoped to the whole answer (case 2's correct prose says
+"gateway"). R3 — scoped to the PROBES line; the fix passed the line text as a grep FILENAME
+(forbidden checks silently no-oped). R4 — `printf | grep` shape; verified in the worktree.
+Plan-wording note, honest: acceptance says "T4 byte-for-byte verdict match" — held for the
+closed ACTION vocabulary; ROLES/PROBES are graded by required/forbidden tokens because a
+fresh model cannot byte-reproduce prose it has never seen (recorded in fixture + harness
+doc). CLEAN. EVIDENCE: executed.

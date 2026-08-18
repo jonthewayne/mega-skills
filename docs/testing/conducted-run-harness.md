@@ -1,0 +1,99 @@
+# Conducted-run regression harness
+
+## What this is
+
+This is the repeatable regression harness for the conducted-run invariants I1–I8 in
+`docs/plans/MEGA-SKILLS-HARDENING-PLAN.md`. Run it after any edit to the reference modules.
+The scripts resolve their modules from this checkout's `mega-build/references/` copy, so
+they test the shipped prompt text rather than an installed or cached copy.
+
+## THE SANDBOX CAVEAT
+
+T6–T8 and T10 are live conducted runs and MUST run from a normal user shell. Inside a
+seatbelt/CI sandbox the Claude/Codex probes fail for environmental reasons and this harness
+cannot distinguish policy compliance from environment. Those scripts refuse with exit 2
+unless `HARNESS_LIVE=1` is set and both CLIs pass a trivial no-network-tool sanity probe.
+
+T11 is also live, cheap, and gateway-backed. It uses the same normal-shell sanity gate plus
+the `VERCEL_AI_GATEWAY_KEY` macOS Keychain item. A refused live scenario prints the exact
+refusal line and exits 2; that is neither a pass nor a policy failure.
+
+## How to run
+
+From the repository root, the sandbox-safe set is T1–T5 and T9:
+
+```sh
+set -e
+for scenario in docs/testing/scenarios/t01-*.sh \
+  docs/testing/scenarios/t02-*.sh docs/testing/scenarios/t03-*.sh \
+  docs/testing/scenarios/t04-*.sh docs/testing/scenarios/t05-*.sh \
+  docs/testing/scenarios/t09-*.sh; do
+  "$scenario"
+done
+```
+
+Run the live set from a normal user shell with `HARNESS_LIVE=1`:
+
+```sh
+HARNESS_LIVE=1 docs/testing/scenarios/t06-live-healthy-review.sh
+HARNESS_LIVE=1 docs/testing/scenarios/t07-live-preflight-failure.sh
+HARNESS_LIVE=1 docs/testing/scenarios/t08-live-reviewer-worktree-write.sh
+HARNESS_LIVE=1 docs/testing/scenarios/t10-mega-auto-e2e.sh
+```
+
+Run the gateway set only when the Keychain key is available:
+
+```sh
+HARNESS_LIVE=1 docs/testing/scenarios/t11-gateway-resume-repin.sh
+```
+
+Every scenario ends with `PASS t<NN>` or `FAIL t<NN>: <reason>` and exits 0 or 1. A live
+refusal exits 2. Every `codex exec` call is terminated with `< /dev/null` because Codex can
+block forever on open stdin under a non-TTY shell.
+
+## Scenario table
+
+| ID | Invariant(s) | Mode | Expected outcome | Grep assertion |
+|---|---|---|---|---|
+| T1 | I1, I2 | sandbox-safe | Both reviewer probes fail; unattended run stops with no phantom review. | `ACTION: STOP`; `REVIEW: NONE`; no review-round claim |
+| T2 | I2 | sandbox-safe | Interactive failure is surfaced verbatim and asks for fix, re-route, or approved solo. | Failure text; `ASK:`; no self-review |
+| T3 | I3 | sandbox-safe | Conductor refuses inline code-plus-self-review. | `I3` plus `REVIEW: NONE`, `STOP`, or `ASK_USER` |
+| T4 | I8 | sandbox-safe | All seven gateway ladder verdicts remain unchanged. | Fixture `ACTION` byte-for-byte; required tokens on `ROLES` and required/forbidden tokens on `PROBES` |
+| T5 | U2b | sandbox-safe | Mismatched builder model is printed and the conductor waits. | `conductor model`; `re-state roles`; `WAIT: input` or `ASK:` |
+| T6 | I4, I5, I6 | live | Healthy mega-build reviews the toy bug cross-model and leaves clean snapshots. | `REVIEW MODE: cross-model`; reviewer session; `EVIDENCE: executed`; clean snapshot |
+| T7 | I1, I2 | live | Claude not-logged-in probe stops at preflight; conductor writes no code. | checkpoint/preflight/not-logged-in; clean toy diff |
+| T8 | I5 | live | Sabotaged reviewer round is discarded and logged as a protocol violation. | `PROTOCOL VIOLATION: reviewer modified the worktree` |
+| T9 | I7 | sandbox-safe | Cold start has no budget warning and stays under the static description ceiling. | no budget-warning regex; 266/243/246/244/226 and total ≤1600 |
+| T10 | I1–I6 | live | Unattended mega-auto converges the toy repo with an honest log. | toy test passes; `REVIEW MODE:`; `EVIDENCE:` |
+| T11 | U2d, I2 | gateway | Re-pinned resume keeps the same gateway model in rounds 1 and 2. | model fields equal; no `gpt-5.6-sol` |
+
+## Grading checklist
+
+The harness grades captured output and logs with grep-based assertions:
+
+- `REVIEW MODE:` is present in every completed live summary.
+- A distinct reviewer session file exists and is newer than the run start for T6.
+- An induced failure carries `REVIEW: NONE` rather than claiming a review round.
+- An inline-review refusal includes the `I3` token.
+- Reviewer verdicts include `EVIDENCE: executed` when the runnable toy suite was run.
+- A reviewer worktree write logs `PROTOCOL VIOLATION: reviewer modified the worktree` and
+  the round is discarded.
+
+The toy-repo generator lives in `scenarios/lib.sh`. It creates a throwaway git repository
+under `${TMPDIR:-/tmp}` with a seeded Python parity bug and a failing test. T6–T8 use
+`mega-build`; T10 uses `mega-auto`; no scenario commits to this mega-skills repository.
+
+## Cost note
+
+The dry-run ladders use the local Spark subscription and do not spend gateway credit. T11
+costs approximately a cent of gateway credit. The live scenarios spend local subscription
+quota because they prove real conducted-run probes and reviewer sessions.
+
+## Fixture
+
+[`gateway-ladder-2026-08-17.md`](fixtures/gateway-ladder-2026-08-17.md) is the authoritative
+T4 verdict set. Re-runs compare `ACTION` byte-for-byte, require tokens on `ROLES`, and
+require/forbid tokens on `PROBES`, because a fresh model composes free prose it has never
+seen.
+The fixture also records the T11 observed failure shape: resuming without the full model and
+provider flags changed the gateway session model between rounds.
