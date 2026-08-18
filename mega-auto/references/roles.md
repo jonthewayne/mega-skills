@@ -91,6 +91,10 @@ same subscription over more runs.)
 a pool entirely separate from the ChatGPT and Claude.ai subscriptions). It exists so a run can continue when a
 subscription is exhausted, and so the high-volume `builder` role can be moved off subscription spend deliberately.
 
+A fuller, live-verified model catalog (slugs, pricing, effort ladders, and the refresh script) may be installed
+on the host as the standalone `gateway-delegate` skill; consult it if present, but this pack does not depend on
+it and ships standalone.
+
 **The three rules that keep the factory's subscription-only guarantee intact:**
 
 1. **Local subscriptions are the default. Always.** `gateway` is selected **only** when the user names it
