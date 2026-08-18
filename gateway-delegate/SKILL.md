@@ -117,10 +117,23 @@ no answer at all. Always use the undated `deepseek/deepseek-v4-pro` / `deepseek/
 For a hands-on TUI session on the gateway rather than a one-shot delegation:
 
 ```bash
-codex -p vercel          # profile at ~/.codex/vercel.config.toml; defaults to Luna @ high
+codex -p vercel          # profile at ~/.codex/vercel.config.toml; defaults to Luna @ max ("LunaMax")
 ```
 
 Add `-m <slug>` / `-c model_reasoning_effort=<effort>` to override per-session.
+
+**A gateway model cannot join an existing ChatGPT-provider thread.** `codex exec resume <id>` onto
+`model_provider=vercel` fails: resume runs a pre-sampling compact using the thread's ORIGINAL model
+slug, which the gateway does not host (404, verified 2026-08-18) — and a `resume --last` variant can
+silently start a FRESH session that answers confidently with none of the thread's memory. Same-provider
+resume (any ChatGPT model via `-m`) carries history fine. To get gateway-model input on prior work,
+hand it the artifacts on disk (plan, log, diff) in a new session instead.
+
+**Adding a model to the catalog:** any model the gateway hosts already works by slug — nothing to
+install (`curl -s https://ai-gateway.vercel.sh/v1/models -H "Authorization: Bearer $VERCEL_AI_GATEWAY_KEY"`
+lists them). To also document it here, add a row to `TRACKED` in `refresh-catalog.sh`, run
+`./refresh-catalog.sh --write`, and paste the regenerated table into this file — prices and effort
+ladders are derived from the live catalog, never hand-typed.
 
 ## Setup this depends on
 
