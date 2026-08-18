@@ -1,6 +1,6 @@
 ---
 name: mega-review
-description: "Run the convergence loop on already-coded work: cross-model code-review loop until clean → full e2e dogfood with screenshots → production-readiness honesty gate → doc-currency pass → optional commit/PR. Identical to 'mega-build review-only' — it skips the build step. A thin conductor over a custom cross-model convergence loop + host-native browser testing. Use when the user says 'mega review', or wants implemented code reviewed/verified/finished against its plan."
+description: "Review already-coded work against its plan and finish the verification needed for production readiness. Use when the user says 'mega review', invokes 'mega-build review-only', or wants implemented code reviewed and finished."
 argument-hint: "[plan path(s), or blank to pick from docs/plans/] [base:<branch>] [worktree] [builder=<cli>/<model> · or natural language] [auto | auto pr]"
 ---
 

@@ -1,6 +1,6 @@
 ---
 name: mega-build
-description: "Build a plan end-to-end, then converge on quality: implement (host-native, tests written alongside) → smoke dogfood → cross-model code-review loop until clean → full e2e dogfood with screenshots → production-readiness honesty gate → doc-currency pass → optional commit/PR. A thin conductor over ce-work + a custom cross-model convergence loop + host-native browser testing. Use when the user says 'mega build', 'build this plan', or wants a plan executed to prod-ready. Pick the model per phase with roles (e.g. 'build with Codex on high', 'review with Opus' — see roles.md); 'auto'/'auto pr' to commit/open a PR."
+description: "Build and verify a plan through production readiness, using cross-model review and end-to-end checks. Use when the user says 'mega build' or 'build this plan', wants a plan executed to prod-ready, or asks to 'auto'/'auto pr' commit/open a PR."
 argument-hint: "[plan path, or blank to pick from docs/plans/] [worktree] [builder=<cli>/<model> · or natural language] [auto | auto pr] [review-only]"
 ---
 

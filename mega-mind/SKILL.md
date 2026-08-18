@@ -1,6 +1,6 @@
 ---
 name: mega-mind
-description: "A per-project PM supervisor: watch your other interactive mega-build/mega-review sessions and keep them moving. Scopes to THIS project (sessions whose cwd is in this tree — never another project's), reads each worker's transcript off disk, classifies (working / hung-no-progress / stalled-under-/goal / claims-done / blocked / rate-limited-waiting / done-by-plan-Status) by log-growth not process-liveness, reports, and nudges a genuinely-stalled worker past a premature stop — Claude via send_message (you tap-approve, works from your phone), Codex via codex exec resume (programmatic). Never edits code. Use when the user says 'mega mind', 'watch my builds', 'PM my sessions', 'keep my workers going', or wants a thread that supervises other threads. Read-only by default (scope→read→classify→report); nudging is the gated add-on. Run it on a /loop for steady check-ins."
+description: "Supervise this project's mega-build and mega-review sessions, report stalls, and nudge genuinely stuck workers forward without editing code. Use when the user says 'mega mind', 'watch my builds', 'PM my sessions', or 'keep my workers going'."
 argument-hint: "[blank = one-shot report] [loop | loop:Ns = periodic check-ins] [status = read-only peek]"
 ---
 

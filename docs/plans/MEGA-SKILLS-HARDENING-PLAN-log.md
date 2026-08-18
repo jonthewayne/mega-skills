@@ -45,3 +45,10 @@ on all five reviewer prompt templates + the one-re-ask Evidence gate (I6), and s
 counting (I1). Fable round 1: one SHOULD — the steps block orphaned the "Round-1 prompt" label in
 plan-review-loop. Round 2 (resumed, re-pinned): reordered. Families identical: convergence ×3 md5
 `0dfc717f`, plan-review ×4 md5 `b024f3f2`. CLEAN. EVIDENCE: executed.
+
+### U4 — 2026-08-17 — DONE (1 round)
+
+Luna rewrote the five frontmatter descriptions only: 266/243/246/244/226 = 1,225 chars total
+(was 3,584; targets ≤300 each / ≤1,600 total). All primary + secondary trigger phrases verified
+verbatim; the live skills listing reloaded through the symlink with the new lines. Runtime I7
+check (zero budget warnings) deferred to T9. CLEAN. EVIDENCE: executed.

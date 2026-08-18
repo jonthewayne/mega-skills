@@ -1,6 +1,6 @@
 ---
 name: mega-plan
-description: "The whole planning process in one call — research + clarifying questions, a drafted plan you read and shape, then (on your go) a role/taste review and a cross-model plan-document review loop, an optional invariant ADR, and a build-readiness gate. A thin conductor over ce-plan + gstack /autoplan + a custom cross-model plan-review loop, with explicit gates so it never rushes to review before you're ready. Use when the user says 'mega plan', 'plan this end to end', or wants a plan taken from idea to build-ready. 'mega-plan review-only <plan>' runs just the review loop; 'fast' rolls through the gates after the opening questions."
+description: "Turn an idea or existing plan into a build-ready plan with research, clarifying questions, and independent review. Use when the user says 'mega plan' or 'plan this end to end', asks for 'mega-plan review-only <plan>', or says 'fast'/'autoplan'."
 argument-hint: "[feature description, or a plan path to review] [review-only] [fast] [autoplan] [interactive]"
 ---
 

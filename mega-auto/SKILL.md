@@ -1,6 +1,6 @@
 ---
 name: mega-auto
-description: "Take a single issue / feature description through the initial lifecycle, unattended: size it → (plan → cross-model plan-review, if needed) → build → cross-model code-review → open a PR to the integration branch, retaining its default worktree. Also resumes that recorded PR when the user later says 'merge it', 'merge the Mega Auto PR', 'land this PR', 'merge and clean up', or asks to clean up the retained Mega Auto worktree: explicit landing merges into remote dev, fast-forward-only updates local dev, then separately confirms destructive cleanup (headless merge-only runs report cleanup_pending). Auto build mode never asks questions (assume-and-note reversible calls; park on a genuine product/security/destructive decision or non-convergence). A thin conductor over mega-plan + mega-build + mega-review and shared lifecycle modules; supports per-phase model roles. Say 'mega auto setup' / 'set up my loop' to configure a task-board loop."
+description: "Take one issue from description to a reviewed PR, then resume it for explicit landing and cleanup. Use when the user says 'mega auto', 'mega auto setup', or 'set up my loop', or asks to 'merge it', 'merge the Mega Auto PR', 'land this PR', or 'merge and clean up'."
 argument-hint: "[setup | issue/task | land/merge [PR] | cleanup [PR]] [size=full|light|auto] [worktree(on by default)|no-worktree] [roles]"
 ---
 
