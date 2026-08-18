@@ -21,3 +21,9 @@ the reviewer"), logged here per I2/I4.
 ## Rounds
 
 (appended as the run proceeds)
+### U1 — 2026-08-17 — DONE (1 round)
+
+Luna (gateway, max) edited §5 of all five `preflight.md` copies: +25/−5 each, byte-identical
+(md5 `303aac9b`), outcome table + I3 sentence + incident DON'T. Fable review round 1: spec-complete;
+the gateway-bullet rewrite ("checkpoint and stop" → "apply the outcome table") accepted as the
+intended interactive/unattended split; §2 and roles sections untouched. CLEAN. EVIDENCE: executed.

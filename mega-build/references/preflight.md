@@ -161,8 +161,28 @@ Classify a failed probe before remediation:
 - Login/401/Keychain failure → subscription-auth repair above, then rerun the exact probe.
 - Corroborated provider quota/rate-limit/reset response → follow `host-adapter.md`'s mode-specific rate-limit
   policy (and `pm-loop.md` §5a for Mega Mind); do not mislabel it as auth.
-- Transport, TLS, DNS, server, or other failure → surface the actual error and follow the existing hard-failure
-  policy; do not prescribe a login fix without auth evidence.
+- Transport, TLS, DNS, server, sandbox (`Operation not permitted`), missing-binary, or other failure → surface the
+  actual error and follow the existing hard-failure policy; do not prescribe a login fix without auth evidence.
+
+**Any probe failure, of any cause, is a hard stop** — including `Operation not permitted`, `Not logged in`, and a
+missing binary. The classification above selects the remediation or error language; it is not permission to launch
+the role, reroute it, self-review, or continue before the required probe passes.
+
+Copy the action from this **OUTCOME TABLE**:
+
+| Run mode | Required action |
+| --- | --- |
+| Interactive run | Print the probe failure verbatim, then ask the user to fix it, re-route roles, or approve solo. Continuing by doing the work yourself is not one of the options (I3). |
+| Unattended run (`mega-auto` or any headless run) | Write a checkpoint in the existing checkpoint format and **EXIT**. Continuing by doing the work yourself is not one of the options (I3). |
+
+### DON'T — forbidden pattern (violates I1 + I3)
+
+> 2026-08-17: “Both spawned-launch probes failed in the sandbox (`codex exec` → "Operation not permitted";
+> `claude -p` → "Not logged in"). Instead the conductor wrote the code itself via a `python3` heredoc and called
+> it "a subprocess writer". It "reviewed" its own output with another inline heredoc and reported "Review rounds:
+> 1 (final reviewer pass clean)".”
+
+That is not a subprocess writer or a reviewer; it is the forbidden conductor-self-work pattern.
 
 **The factory is subscription-only by default, and the no-fallback rule is absolute.** Do not retry a failure
 with `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, a cloud provider, or a gateway. An installed
@@ -174,9 +194,9 @@ The **only** exception is a role the user resolved to `<cli>=gateway` **before t
 §4b) — an explicit, named route, not a recovery. The distinction is the entire point of this guard: it exists to
 prevent *surprise* billing, and an explicitly requested route is not a surprise. Concretely:
 
-- Gateway role named up front → probe it with §5a below and proceed. ✅
-- Subscription probe fails / quota out, no gateway role named → **checkpoint and stop.** Surface that the user
-  may re-run naming the gateway explicitly. Do **not** substitute it yourself. ❌
+- Gateway role named up front → probe it with §5a below and proceed only if it passes. ✅
+- Any required probe fails → apply the outcome table above. Surface that the user may re-run after fixing or
+  explicitly re-routing the role; do **not** substitute it yourself. ❌
 - Gateway named for one role does **not** license it for another. A gateway builder never implies a gateway
   reviewer; the reviewer stays on its resolved (default: local subscription) route.
 
