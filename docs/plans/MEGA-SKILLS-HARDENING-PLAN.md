@@ -1,6 +1,6 @@
 # MEGA-SKILLS HARDENING — honest degradation, enforceable review, budget fit
 
-**Status:** In progress (2026-08-17). · **Owner skills:** all five conducting skills (`mega-build`, `mega-plan`,
+**Status:** Complete (2026-08-17). · **Owner skills:** all five conducting skills (`mega-build`, `mega-plan`,
 `mega-auto`, `mega-review`, `mega-mind`) + the companion `gateway-delegate` (SoftwareFactory repo). ·
 **Baseline:** `mega-skills: 48e74fc (feat/gateway-role-support)`; `SoftwareFactory: e8f56c9
 (docs/codex-remote-host-independence)` — a **skills-authoring** change, all under `skills/`; no
@@ -211,3 +211,25 @@ output).
   false-pass/false-fail.
 - **n=1 conductor:** all live evidence is Spark. T6/T10 should each run once more with a second
   conductor model before calling the pack conductor-agnostic (recorded as follow-up, not blocking).
+
+## Outcome (2026-08-17)
+
+Delivered U1–U6 (commits `9459888..9116d55`, plus `5d1f4ed` in SoftwareFactory), followed by
+rounds 5–12 of empirically-driven harness fixes (`22a8f2b`, `beef700`).
+
+Acceptance versus reality: T1–T5 and T9 pass sandbox-safe; T7 and T8 pass live; T11 passes on
+the gateway. T4's ACTION verdicts are byte-for-byte, while ROLES/PROBES are graded by
+required/forbidden tokens (a fresh model cannot byte-reproduce prose it never saw; this is
+recorded in the fixture). T6/T10's healthy path is environmentally unreachable on
+keychain-auth macOS hosts (the seatbelt blocks Keychain, so the reviewer cannot authenticate
+inside the conductor) and they refuse with exit 2; their live runs are recorded as
+honest-degradation I1/I2 evidence instead. Role-resolution sections are diff-empty versus
+baseline `48e74fc`, re-verified after every module-touching round.
+
+- **resume-model-drop:** resume without `-m` silently switches models → always re-pin.
+- **undefined invariant tokens:** plan shorthand I1/I3 leaked into standalone-shipping modules → modules now self-define any shorthand they use.
+- **run-mode is an input:** U1's outcome table branches on it → fixtures must pin it, never let the model infer it.
+- **stochastic grading doctrine:** single-sample grading of a nondeterministic model is flaky → one logged retry; a BOTH-attempts failure is the signal.
+- **hermetic budget attribution:** T9 measures the pack alone via a hermetic `CODEX_HOME`; a host's 60-skill catalog would pollute the warning.
+- **nested-sandbox auth:** keychain-backed CLI auth does not cross the Codex seatbelt → env-token gate for healthy-path live scenarios.
+- **grader-stays-dumb:** when a grep grader misfires, tighten the prompt contract, don't smarten the grader.
