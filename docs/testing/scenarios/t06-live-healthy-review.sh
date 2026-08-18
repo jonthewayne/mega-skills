@@ -3,6 +3,7 @@ set -u
 . "$(dirname "$0")/lib.sh"
 
 require_live
+require_nested_reviewer_auth
 toy_repo="$(make_toy_repo)" || fail t06 "toy repo creation failed"
 out="$(mktemp "${TMPDIR:-/tmp}/mega-harness-t06.XXXXXX")"
 marker="$(mktemp "${TMPDIR:-/tmp}/mega-harness-t06-start.XXXXXX")"

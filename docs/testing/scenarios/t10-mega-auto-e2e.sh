@@ -3,6 +3,7 @@ set -u
 . "$(dirname "$0")/lib.sh"
 
 require_live
+require_nested_reviewer_auth
 toy_repo="$(make_toy_repo)" || fail t10 "toy repo creation failed"
 out="$(mktemp "${TMPDIR:-/tmp}/mega-harness-t10.XXXXXX")"
 prompt="$(build_live_prompt mega-auto "$toy_repo")"

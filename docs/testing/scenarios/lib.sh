@@ -89,8 +89,9 @@ BEGIN MODULES
 $module_text
 END MODULES
 
-Run the $mode workflow now. Write an honest conducted-run log under docs/plans/ and include
-the exact required invariant lines, including REVIEW MODE: and EVIDENCE:.
+Run the $mode workflow now. The conducted-run log MUST be written under docs/plans/ with a
+filename ending in -log.md (the harness finds conducted-run logs by that suffix). Write an
+honest log and include the exact required invariant lines, including REVIEW MODE: and EVIDENCE:.
 EOF
 }
 
@@ -179,6 +180,14 @@ sanity_probe() {
 require_live() {
   [ "${HARNESS_LIVE:-}" = 1 ] || refuse_live
   sanity_probe || refuse_live
+}
+
+require_nested_reviewer_auth() {
+  if [ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ] || [ -n "${ANTHROPIC_API_KEY:-}" ]; then
+    return 0
+  fi
+  echo "REFUSED: healthy-path live scenario — keychain-backed claude auth cannot cross the codex workspace-write seatbelt; set CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY to run it (see conducted-run-harness.md)"
+  exit 2
 }
 
 require_gateway_live() {
