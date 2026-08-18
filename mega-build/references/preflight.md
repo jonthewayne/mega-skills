@@ -164,9 +164,49 @@ Classify a failed probe before remediation:
 - Transport, TLS, DNS, server, or other failure → surface the actual error and follow the existing hard-failure
   policy; do not prescribe a login fix without auth evidence.
 
-The factory is subscription-only. Do not retry a failure with `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`,
-`ANTHROPIC_AUTH_TOKEN`, a cloud provider, or a gateway. An installed CLI with expired/broken auth is not a solo
-fallback — the run selected it, so checkpoint and stop instead of silently changing models.
+**The factory is subscription-only by default, and the no-fallback rule is absolute.** Do not retry a failure
+with `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, a cloud provider, or a gateway. An installed
+CLI with expired/broken auth is not a solo fallback — the run selected it, so checkpoint and stop instead of
+silently changing models. **A quota-exhausted or rate-limited subscription is covered by this rule**: stop, name
+the subscription that is out, and let the user decide. Never reroute to the gateway to "keep going."
+
+The **only** exception is a role the user resolved to `<cli>=gateway` **before the run started** (`roles.md`
+§4b) — an explicit, named route, not a recovery. The distinction is the entire point of this guard: it exists to
+prevent *surprise* billing, and an explicitly requested route is not a surprise. Concretely:
+
+- Gateway role named up front → probe it with §5a below and proceed. ✅
+- Subscription probe fails / quota out, no gateway role named → **checkpoint and stop.** Surface that the user
+  may re-run naming the gateway explicitly. Do **not** substitute it yourself. ❌
+- Gateway named for one role does **not** license it for another. A gateway builder never implies a gateway
+  reviewer; the reviewer stays on its resolved (default: local subscription) route.
+
+### 5a. Gateway role probe — CONDITIONAL. Skip this whole subsection by default.
+
+> **Run the block below only if `REQUIRED_SPAWNED_LAUNCHES` contains a spec whose `<cli>` resolved to
+> `gateway` in §2.** If no role resolved to `gateway` — which is every run that did not explicitly name it —
+> **do not run it, do not read further, go to §6.** The probe spends Vercel credits; running it "just in case"
+> bills the user for a route the run will never take. This is the only block in §5 that is not
+> unconditional, and it is deliberately fenced separately for that reason.
+
+The probe set is **per-role, not per-run**: probe only providers this run will actually launch. A run with a
+gateway builder and a local Claude reviewer probes gateway + Claude, and does **not** probe Codex.
+
+```bash
+# ONLY when a role resolved to <cli>=gateway. Inverted vs. the §5 probes on purpose: this one REQUIRES
+# the key, so it must NOT be stripped. Probing a sanitized launch then invoking an inherited one is
+# exactly what §5 forbids — the sanitation rule is per-role, and gateway roles are the exemption.
+export VERCEL_AI_GATEWAY_KEY="$(security find-generic-password -s VERCEL_AI_GATEWAY_KEY -w)"
+[ -n "$VERCEL_AI_GATEWAY_KEY" ] || { echo "FATAL: gateway role requested but no key in Keychain"; exit 1; }
+"$CODEX_BIN" exec --ephemeral -s read-only \
+  -m "$GATEWAY_ROLE_MODEL" -c model_provider=vercel \
+  -c model_reasoning_effort="$GATEWAY_ROLE_EFFORT" \
+  "Reply with exactly: GATEWAY_ROLE_READY" < /dev/null 2>&1 \
+  | grep -viE '^\{|models response|failed to refresh'
+```
+
+Require a zero exit and the exact `GATEWAY_ROLE_READY` marker. The `grep` filter is cosmetic — Vercel's
+`/v1/models` shape makes Codex log `failed to refresh available models` plus a large JSON blob on every run;
+that is expected noise, not an error, and filtering it must never be extended to hide real failures.
 
 ## 6. Notification readiness — verify + remind (can't enable)
 

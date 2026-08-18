@@ -45,8 +45,9 @@ Inline overrides use one grammar:
 ```
 
 - `<role>` ∈ `planner | plan-reviewer | builder | code-reviewer`
-- `<cli>` ∈ `claude | codex`
-- `<model>` — a model id valid for that CLI (`claude-fable-5`, `claude-opus-4-8`, `claude-sonnet-5` … / `gpt-5.5` …)
+- `<cli>` ∈ `claude | codex | gateway`
+- `<model>` — a model id valid for that CLI (`claude-fable-5`, `claude-opus-4-8`, `claude-sonnet-5` … / `gpt-5.5` …).
+  For `gateway`, the **full slug including vendor prefix** (`openai/gpt-5.6-luna`, `anthropic/claude-fable-5`).
 - `<effort>` — reasoning effort (`high`, `medium`, …), optional
 
 Slash-separated, left-anchored. Examples:
@@ -84,6 +85,41 @@ specified explicit roles) resolve latest + high** — tiering advice has to be r
 (Usage-limit exhaustion is partly a *spend* problem, not only a waiting problem — a tiered builder stretches the
 same subscription over more runs.)
 
+### 4b. The `gateway` CLI — explicit opt-in only, never a fallback
+
+`gateway` is a third `<cli>` that routes a role through the **Vercel AI Gateway** (billed to Vercel credits,
+a pool entirely separate from the ChatGPT and Claude.ai subscriptions). It exists so a run can continue when a
+subscription is exhausted, and so the high-volume `builder` role can be moved off subscription spend deliberately.
+
+**The three rules that keep the factory's subscription-only guarantee intact:**
+
+1. **Local subscriptions are the default. Always.** `gateway` is selected **only** when the user names it
+   explicitly — in the grammar (`builder=gateway/openai/gpt-5.6-luna/max`) or in plain language ("build with Luna
+   on max **via the gateway**"). It is never inferred, never auto-selected, and never the resolution of an
+   omitted role.
+2. **Never a fallback.** `preflight.md` §5's rule stands verbatim: a subscription auth failure, quota exhaustion,
+   or rate limit **must checkpoint and stop**. It must **not** silently reroute to the gateway. If the user wants
+   the gateway after seeing that stop, they say so and re-run. The guard exists to prevent *surprise* billing;
+   an explicitly requested route is not a surprise.
+3. **A `gateway` role still obeys every other invariant** — notably `reviewer ≠ writer` (§2). Gateway-Luna
+   building and gateway-Fable reviewing is a legitimate cross-vendor pair; gateway-Luna building and gateway-Luna
+   reviewing is **rejected**, exactly as the same-model case is on any other CLI.
+
+**Default reviewer when the builder is on the gateway → `claude` (local subscription).** A gateway builder does
+not have an "opposite CLI" in the two-CLI sense, so resolve `code-reviewer` to the local Claude subscription at
+latest + high — i.e. today's Fable/Opus review path, unchanged. This preserves the existing behavior: the
+adversarial reviewer stays on the subscription the user already pays for, and only the builder moves.
+
+**When the local reviewer is also unavailable** (Claude subscription exhausted), do not auto-substitute. Stop,
+say which subscription is out, and let the user restate — e.g. "review with Fable via the gateway" →
+`code-reviewer=gateway/anthropic/claude-fable-5`. Available Anthropic slugs on the gateway include
+`anthropic/claude-fable-5`, `anthropic/claude-opus-5`, `anthropic/claude-opus-4-8`, `anthropic/claude-sonnet-5`.
+
+Common gateway builder slugs: `openai/gpt-5.6-luna` (cheapest capable, ~$0.20/$1.20 per M — the default
+recommendation), `openai/gpt-5.6-sol`, `openai/gpt-5.6-terra`, `deepseek/deepseek-v4-pro`.
+Effort ladder where supported: `none` < `low` < `medium` < `high` < `xhigh` < `max`. **"LunaMax" means
+`openai/gpt-5.6-luna` at effort `max`** — it is not a separate model.
+
 Resolved roles are **printed once at preflight** (e.g. `planner: claude claude-fable-5/high · plan-reviewer:
 codex gpt-5.5/high · builder: codex gpt-5.5/high · code-reviewer: claude claude-opus-4-8/high`) so every run is
 auditable.
@@ -94,6 +130,12 @@ Users rarely type the grammar; map plain phrasing onto it, then **print the reso
 
 - **A model name identifies its CLI:** `fable`/`opus`/`sonnet`/`haiku`/`claude` → `claude`; `codex`/`gpt` → `codex`
   (a bare model word like "fable" resolves to that CLI's matching model id — "fable" → `claude/claude-fable-5`).
+- **The gateway must be said out loud.** Only the explicit phrases "**via the gateway**", "**on the gateway**",
+  "**through Vercel**", or the literal `gateway/` grammar select `<cli>=gateway`. A bare model name **never**
+  does — including gateway-only names. If the user says a model you can only reach through the gateway (`luna`,
+  `sol`, `terra`, `deepseek`) **without** naming the gateway, do not guess: ask, or state that you are routing it
+  via the gateway and why. Never silently bill Vercel credits.
+- **"LunaMax" = `openai/gpt-5.6-luna` at effort `max`**, not a distinct model. Same for "Luna on max".
 - **Phase verbs pick the role:** "**plan** with X" → `planner`; "**build**/**implement** with X" → `builder`;
   "**review** … with X" → the reviewer of the active phase (plan-review when planning, code-review when building).
 - **Effort words** ("high", "on high", "max") → that role's effort.
@@ -113,6 +155,10 @@ Worked examples (host = Codex unless noted):
 | "have Fable review the build" | `code-reviewer=claude/claude-fable-5` (allowed; pricier than the Opus default) |
 | "let Opus review the plan" (after Fable planned) | `plan-reviewer=claude/claude-opus-4-8` — same-vendor, not cross-model (your call) |
 | "solo — only one model here" | same-model independent reviewer thread |
+| "build with LunaMax via the gateway" | `builder=gateway/openai/gpt-5.6-luna/max` · code-reviewer → `claude/claude-opus-4-8/high` (**local subscription**) |
+| "build with Luna on the gateway, have Fable review" | `builder=gateway/openai/gpt-5.6-luna/high` · `code-reviewer=claude/claude-fable-5` (**local**) |
+| "use Fable via the gateway for review too" | `code-reviewer=gateway/anthropic/claude-fable-5` — explicit, so allowed |
+| "build with Luna" *(gateway not named)* | **don't guess** — Luna is gateway-only; ask or state the routing first (§5) |
 
 ## 6. `delegate` is retired (roles replace it)
 

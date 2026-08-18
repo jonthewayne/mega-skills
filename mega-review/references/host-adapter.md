@@ -47,6 +47,11 @@ required detached CLI cannot authenticate.
 |------------|--------------------------|---------------------------------------------------------------|---------------|
 | `claude` | `codex` | current thread, else `claude -p` | `codex exec` |
 | `codex`  | `claude` | current thread, else `codex exec` | `claude -p` |
+| `gateway` | `claude` **(local subscription)** | always spawned — gateway writer block below | `claude -p` |
+
+> A `gateway` writer is **never** the current thread (the host thread is on a subscription provider, and
+> `model_provider` is session-global per process — a subprocess is the only way to switch). It is also never
+> selected implicitly: see `roles.md` §4b.
 
 - **`/goal` (persistence) attaches to the launching *session*** — the host CLI you run from — **not** to a role
   invoked on the other CLI. And (*as of 2026-06*) **Codex's `/goal` is interactive-only**: a `codex exec`
@@ -63,7 +68,9 @@ host re-reads it. **Stdout is a log, never the deliverable.** (Dogfooded both di
 
 ```bash
 # Codex authors (from a Claude host, or a Codex-native builder): writes the file, then the host reads it.
-# Preflight already rejected API-key login, custom model_provider, and openai_base_url.
+# Preflight already rejected API-key login, custom model_provider, and openai_base_url FOR THIS ROLE.
+# (That sanitation is per-role. An explicitly-resolved `gateway` role uses its own block below and is
+#  deliberately exempt — it needs the key present. Every non-gateway role stays subscription-only.)
 env -u OPENAI_API_KEY -u OPENAI_BASE_URL "$CODEX_BIN" exec -m <model> -c model_provider=openai \
   -c model_reasoning_effort=<effort> -s workspace-write -C <worktree> \
   "<author prompt naming the exact output path>" < /dev/null
@@ -79,8 +86,60 @@ env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN -u ANTHROPIC_BASE_URL \
 #   --permission-mode acceptEdits  REQUIRED — without it `claude -p` returns exit 0 and writes NOTHING (silent-empty trap).
 ```
 
+### Gateway writer (`<cli>=gateway`) — copy this block verbatim, substitute only the 4 placeholders
+
+Used **only** when the role was explicitly resolved to `gateway` (`roles.md` §4b — never inferred, never a
+fallback). Note the inversion from the two blocks above: those **strip** provider env to force subscription auth;
+this one **requires** the gateway key to be present, so it must **not** be stripped. It is a separate spawn, so
+the subscription-only sanitation on every other role is untouched.
+
+```bash
+# GATEWAY WRITER — substitute <MODEL_SLUG>, <EFFORT>, <WORKTREE>, <PROMPT>. Change nothing else.
+export VERCEL_AI_GATEWAY_KEY="$(security find-generic-password -s VERCEL_AI_GATEWAY_KEY -w)"
+[ -n "$VERCEL_AI_GATEWAY_KEY" ] || { echo "FATAL: gateway key not in Keychain"; exit 1; }
+
+"$CODEX_BIN" exec \
+  -c model_provider=vercel \
+  -m <MODEL_SLUG> \
+  -c model_reasoning_effort=<EFFORT> \
+  -s workspace-write \
+  -C <WORKTREE> \
+  "<PROMPT>" \
+  < /dev/null 2>&1 | grep -viE '^\{|models response|failed to refresh'
+```
+
+Placeholders — nothing else varies:
+
+| Placeholder | Value | Example |
+|---|---|---|
+| `<MODEL_SLUG>` | full slug **with vendor prefix** | `openai/gpt-5.6-luna` |
+| `<EFFORT>` | `none`…`max`; omit the whole `-c model_reasoning_effort` line if the model has no effort control | `max` |
+| `<WORKTREE>` | absolute path to the build root | `/Users/…/repo` |
+| `<PROMPT>` | the self-contained work order (names the output path + decision-ledger path) | — |
+
+Four rules for this block, each a silent failure if missed:
+
+- **`< /dev/null` is mandatory.** `codex exec` reads stdin to EOF and appends it to the prompt even when the
+  prompt is an argument. Under any non-TTY shell it never reaches EOF, so Codex blocks in `resolve_root_prompt`
+  **before creating a session** and hangs at 0% CPU forever. It is indistinguishable from a slow model.
+  **Diagnostic:** no new file under `~/.codex/sessions/<yyyy>/<mm>/<dd>/` within ~10 s of launch = stuck on stdin.
+- **`-s workspace-write` is required to write** (same as the Codex block above), and `-C <WORKTREE>` pins the
+  write root. Add `--skip-git-repo-check` only if `<WORKTREE>` is not a git repo.
+- **The `grep -v` filter is cosmetic, not error suppression.** Vercel's `/v1/models` returns `{"data":[…]}` where
+  Codex expects `models`, so every run logs `ERROR … failed to refresh available models` and can dump ~340 KB of
+  JSON to stderr. The run succeeds anyway. Do **not** treat that line as a failure.
+- **Do not add `-c model_catalog_json`.** A pinned catalog only populates the interactive model *picker* and goes
+  stale silently on Codex upgrade; `-m <slug>` needs none.
+
+Resuming a gateway session uses the same rule as Codex below — `-C`/`-s` do **not** carry into
+`codex exec resume`; pass `-c model_provider=vercel` (and re-export the key) plus `--last` and the prompt.
+
 - **Verify the artifact, never the exit code.** After authoring, assert the target file **exists and is
   non-empty** before carrying it forward — the Claude silent-empty case exits 0 with no file. Hard rule.
+  **This applies identically to a gateway writer**, whose stdout is also just a log:
+  ```bash
+  [ -s "<output path>" ] || { echo "FATAL: writer produced no artifact"; exit 1; }
+  ```
 - Keep the author prompt self-contained (it doesn't share your context): name the output path, the plan/task, and
   the exact deliverable.
 - **`builder`-role authoring only — two extra contract items** (they do NOT apply to a spawned `planner`, which
@@ -120,6 +179,14 @@ env -u OPENAI_API_KEY -u OPENAI_BASE_URL \
 
 ### Claude as reviewer
 
+> **`<model>` is the BARE model id — strip the `<cli>/` prefix.** A role resolves as
+> `code-reviewer=claude/claude-opus-4-8/high`, but the flags take the pieces separately:
+> `--model claude-opus-4-8 --effort high`. Passing the role string through verbatim
+> (`--model claude/claude-opus-4-8`) fails with *"There's an issue with the selected model"*
+> and exit 1 — verified. The same split applies to `codex exec -m`. Only `<cli>=gateway`
+> keeps a slash in the model value, because there the slash is the **vendor** prefix
+> (`-m openai/gpt-5.6-luna`), not the CLI.
+
 ```bash
 # Round 1 — fresh session (run from the repo root so the session binds to this cwd):
 env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN -u ANTHROPIC_BASE_URL \
@@ -133,6 +200,34 @@ env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN -u ANTHROPIC_BASE_URL \
   -u CLAUDE_CODE_USE_FOUNDRY -u CLAUDE_CODE_USE_ANTHROPIC_AWS \
   "$CLAUDE_BIN" -p --continue "<FOLLOW-UP PROMPT>"
 ```
+
+### Gateway as reviewer (`code-reviewer=gateway/…` — explicit only)
+
+**Prefer the local Claude subscription.** This block exists for the case the user names after being told the
+local subscription is exhausted (`roles.md` §4b) — e.g. *"use Fable via the gateway for review too."* Never
+select it automatically, and never as a fallback from a failed subscription probe.
+
+```bash
+# Round 1 — fresh session:
+export VERCEL_AI_GATEWAY_KEY="$(security find-generic-password -s VERCEL_AI_GATEWAY_KEY -w)"
+"$CODEX_BIN" exec -c model_provider=vercel -m <MODEL_SLUG> \
+  -c model_reasoning_effort=<EFFORT> "<REVIEW PROMPT>" \
+  < /dev/null 2>&1 | grep -viE '^\{|models response|failed to refresh'
+
+# Round 2+ — resume the SAME session (no -C / -s; they don't carry):
+export VERCEL_AI_GATEWAY_KEY="$(security find-generic-password -s VERCEL_AI_GATEWAY_KEY -w)"
+"$CODEX_BIN" exec resume --last -c model_provider=vercel "<FOLLOW-UP PROMPT>" \
+  < /dev/null 2>&1 | grep -viE '^\{|models response|failed to refresh'
+```
+
+**Run it from the repo root.** With no `-C`, `codex exec` binds to the current directory and refuses an untrusted
+one: `Not inside a trusted directory and --skip-git-repo-check was not specified.` Inside the repo this never
+fires; outside one, add `--skip-git-repo-check` to **round 1 only** (it is a session-shape flag and does not carry
+into `resume`).
+
+Cross-vendor still applies: a **gateway** reviewer must differ from the writer in *model*, not merely in route.
+`builder=gateway/openai/gpt-5.6-luna` reviewed by `code-reviewer=gateway/openai/gpt-5.6-luna` is the same model
+grading its own homework and is **rejected at preflight** — pick `anthropic/claude-fable-5` or similar instead.
 
 > **Timeout — don't assume the `timeout` binary exists.** macOS has no `timeout` by default (it's `gtimeout`
 > from coreutils, if installed). Prefer the harness's own per-call timeout (e.g. the Bash tool's `timeout`
