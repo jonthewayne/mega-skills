@@ -1,0 +1,23 @@
+# MEGA-SKILLS-HARDENING-PLAN — build log
+
+**Roles (user-directed, 2026-08-17):** builder = `gateway/openai/gpt-5.6-luna` @ `max` (LunaMax —
+gateway explicitly named by the user, so I8 opt-in is satisfied); code-reviewer = **Fable 5, the
+conducting thread itself**. Reviewer ≠ writer holds cross-model (Luna writes on disk via a real
+`codex exec` subprocess; Fable reviews the git diff and never edits during review rounds). The
+reviewer being the conductor's own thread is a user-recorded directive ("fable in this thread as
+the reviewer"), logged here per I2/I4.
+
+**REVIEW MODE: cross-model (gateway/luna ⇄ fable-in-thread, user-directed)**
+
+## Preflight — 2026-08-17
+
+- Gateway probe: key resolves from Keychain; `/v1/credits` → balance $23.51. PASS.
+- Repo: clean tree on `feat/gateway-role-support`, HEAD `48e74fc`.
+- Freshness gate: baseline `a9aa18d` → HEAD delta is `docs/plans/` only (this plan + its review
+  log); zero intersection with the plan's file list → non-material drift, baseline re-stamped to
+  `48e74fc`. No scope change.
+- Branch-in-place (no `worktree` flag); already on a feature branch.
+
+## Rounds
+
+(appended as the run proceeds)

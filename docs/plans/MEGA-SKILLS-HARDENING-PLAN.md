@@ -1,8 +1,8 @@
 # MEGA-SKILLS HARDENING — honest degradation, enforceable review, budget fit
 
-**Status:** Not started. · **Owner skills:** all five conducting skills (`mega-build`, `mega-plan`,
+**Status:** In progress (2026-08-17). · **Owner skills:** all five conducting skills (`mega-build`, `mega-plan`,
 `mega-auto`, `mega-review`, `mega-mind`) + the companion `gateway-delegate` (SoftwareFactory repo). ·
-**Baseline:** `mega-skills: a9aa18d (feat/gateway-role-support)`; `SoftwareFactory: e8f56c9
+**Baseline:** `mega-skills: 48e74fc (feat/gateway-role-support)`; `SoftwareFactory: e8f56c9
 (docs/codex-remote-host-independence)` — a **skills-authoring** change, all under `skills/`; no
 `api`/`client`/`db` code. · **Depends on:** the shipped gateway-role support (`33d6924`) and the
 reviewer-executes change (`a9aa18d`).
