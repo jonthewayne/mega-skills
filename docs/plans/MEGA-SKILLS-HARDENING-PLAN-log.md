@@ -52,3 +52,16 @@ Luna rewrote the five frontmatter descriptions only: 266/243/246/244/226 = 1,225
 (was 3,584; targets ≤300 each / ≤1,600 total). All primary + secondary trigger phrases verified
 verbatim; the live skills listing reloaded through the symlink with the new lines. Runtime I7
 check (zero budget warnings) deferred to T9. CLEAN. EVIDENCE: executed.
+
+### U5 — 2026-08-17 — DONE (2 rounds across both repos)
+
+Two-sided unit. (a) mega-skills: Luna added the wrapped soft-pointer paragraph to §4b of all four
+`roles.md` copies — "consult it if present, but this pack does not depend on it and ships
+standalone" (md5 `2a081004`, commit `5d7ceb0`). Fable round 1: one SHOULD — the sentence landed as
+one ~230-char unwrapped line; round 2 (resumed, re-pinned) rewrapped. (b) parent repo: Luna trimmed
+`skills/factory-skills/gateway-delegate/SKILL.md` to catalog + invocation traps — mega-pack pointer
+at top, orchestration framing to one line, session-global-provider/subagent bullet folded into it;
+KEEP-list verified intact on review (command block, derived table + `refresh-catalog.sh`, dated-slug
+warning, stdin/Keychain/zsh-ic/stderr traps, Interactive alternative, Setup, credits check, Verified
+live). Fable round 1 on the diff: CLEAN. Committed as the ONLY file in SoftwareFactory `5d1f4ed`
+(unrelated uncommitted work left untouched, per standing instruction). EVIDENCE: executed.
