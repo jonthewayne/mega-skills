@@ -1,6 +1,6 @@
 ---
 name: gateway-delegate
-description: Delegate real work to a model hosted on the Vercel AI Gateway (LunaMax, Luna, Sol, Terra, DeepSeek Pro/Flash, Opus 5, Sonnet 5, Gemini, Grok, Kimi, GLM) by spawning a full Codex harness that edits files on disk; catalog/reference companion to the mega-skills pack. Use when asked to "use LunaMax via the gateway", "run this through Vercel", "delegate to <model>", "have <model> do it and review it", or when the ChatGPT Codex quota is exhausted and work still needs doing.
+description: Delegate real work to a model hosted on the Vercel AI Gateway (LunaMax, Luna, Sol, Terra, DeepSeek Pro/Flash, Opus 5, Sonnet 5, Gemini, Grok, Kimi, GLM) by spawning a full Codex harness that edits files on disk; catalog/reference companion to the mega-skills pack. Use when asked to "use LunaMax via the gateway", "run this through Vercel", "delegate to <model>", "have <model> do it and review it", or when the user, having hit the ChatGPT Codex quota, asks to keep working through the gateway (never auto-route on quota exhaustion — the gateway spends metered credits and is only ever user-named).
 ---
 
 # gateway-delegate — Vercel Gateway catalog + invocation traps
