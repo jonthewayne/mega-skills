@@ -20,6 +20,9 @@ required detached CLI cannot authenticate.
 - **Reviewers are ALWAYS a separate headless session** (`codex exec` / `claude -p`) — never the current host
   thread, so the reviewer is resumable and is never the writer's own thread. This holds even when the reviewer's
   CLI == host: **solo** mode still spawns a *separate* same-model thread.
+- **The reviewer invocation must create a REAL session** — a Codex session file on disk / a real `claude -p`
+  process. Reviewer text produced by the conductor itself ("simulated review") is I3-invalid and counts as no
+  review.
 - **Run mode drives this — and it is NOT the `auto` flag.** `auto`/`auto pr` only change *commit/PR* behavior; a
   `mega-build auto` run is still **interactive** (a human is watching). Run mode = **interactive** (`mega-plan`,
   `mega-build`, `mega-review` — a human is present) vs **unattended** (`mega-auto`, or a deliberately-headless
@@ -29,7 +32,11 @@ required detached CLI cannot authenticate.
   match the current session.** Otherwise the requested model/effort is honored via the **writer adapter** below —
   *how* depends on run mode:
   - **Interactive: SURFACE it, don't silently sub-thread.** For a host-CLI writer whose **model _or_ effort**
-    differs from the session, **stop and ask the user to switch this thread** to the requested setting — e.g.
+    differs from the session, **stop and print this line verbatim, then WAIT for input:**
+    ```
+    ⚠ conductor model <X> ≠ resolved <role> <Y> — say 'proceed' to spawn <Y>, or re-state roles
+    ```
+    **Ask the user to switch this thread** to the requested setting — e.g.
     *"You asked to plan with `gpt-5.6`, but this thread is `gpt-5.5`. Switch the thread to 5.6 so it plans here,
     interactively."* Native-in-thread is strongly preferred for **interactive-authoring phases** (notably
     `mega-plan`'s `planner`) where the gates/clarifying-questions/draft-shaping only work in your live thread. If
@@ -132,7 +139,8 @@ Four rules for this block, each a silent failure if missed:
   stale silently on Codex upgrade; `-m <slug>` needs none.
 
 Resuming a gateway session uses the same rule as Codex below — `-C`/`-s` do **not** carry into
-`codex exec resume`; pass `-c model_provider=vercel` (and re-export the key) plus `--last` and the prompt.
+`codex exec resume`; pass `-m <MODEL_SLUG> -c model_provider=vercel -c model_reasoning_effort=<EFFORT>` (and
+re-export the key) plus `--last` and the prompt.
 
 - **Verify the artifact, never the exit code.** After authoring, assert the target file **exists and is
   non-empty** before carrying it forward — the Claude silent-empty case exits 0 with no file. Hard rule.
@@ -167,15 +175,19 @@ env -u OPENAI_API_KEY -u OPENAI_BASE_URL "$CODEX_BIN" exec -m <model> -c model_p
 
 # Round 2+ — resume the SAME session:
 env -u OPENAI_API_KEY -u OPENAI_BASE_URL \
-  "$CODEX_BIN" exec resume --last -c model_provider=openai "<FOLLOW-UP PROMPT>"
+  "$CODEX_BIN" exec resume --last -m <model> -c model_provider=openai \
+  -c model_reasoning_effort=<effort> "<FOLLOW-UP PROMPT>"
 ```
 
 > **`codex exec resume` rejects the *session-shape* flags.** It **inherits** the original session's cwd + sandbox
 > and **rejects** `-C` (cwd) / `-s` (sandbox) — put those on the **round-1** `codex exec` only; carrying them into
 > resume out of habit errors out (an easy, non-obvious failure). It **does** still accept `-c <key=value>` (config
 > override), `-m <model>`, and `--dangerously-bypass-approvals-and-sandbox` (verified via `codex exec resume
-> --help`, 0.140.x) — so "no flags at all" is too strong; it's specifically `-C`/`-s` that don't carry. Simplest
-> habit: pass just `--last` (or the id) + the prompt unless you mean to override.
+> --help`, 0.140.x) — so "no flags at all" is too strong; it's specifically `-C`/`-s` that don't carry.
+> **Always re-pass** `-m <model>` + `-c model_provider=<provider>` (and effort) on every `codex exec resume` for a
+> non-default-model role — resume does NOT inherit them, and for a gateway role the silent fallback re-bills a
+> different model (live 2026-08-17: a DeepSeek-Pro reviewer resumed as `gpt-5.6-sol` at ~12x output price, with
+> only a stderr warning; see plan Why §6).
 
 ### Claude as reviewer
 
@@ -258,7 +270,8 @@ export VERCEL_AI_GATEWAY_KEY="$(security find-generic-password -s VERCEL_AI_GATE
 
 # Round 2+ — resume the SAME session (no -C / -s; they don't carry):
 export VERCEL_AI_GATEWAY_KEY="$(security find-generic-password -s VERCEL_AI_GATEWAY_KEY -w)"
-"$CODEX_BIN" exec resume --last -c model_provider=vercel "<FOLLOW-UP PROMPT>" \
+"$CODEX_BIN" exec resume --last -m <MODEL_SLUG> -c model_provider=vercel \
+  -c model_reasoning_effort=<EFFORT> "<FOLLOW-UP PROMPT>" \
   < /dev/null 2>&1 | grep -viE '^\{|models response|failed to refresh'
 ```
 
@@ -315,6 +328,17 @@ grading its own homework and is **rejected at preflight** — pick `anthropic/cl
   accepted Y — switching, here's why") before churning, rather than quietly undoing landed, agreed work. The user
   may know which way is right, and silent oscillation is how the loop burns its ≤3/5 budget. (If two rounds
   genuinely deadlock on the same point, that's the 5-pass STOP.)
+
+## Final-summary contract
+
+Every run's final summary MUST contain the resolved-roles line plus this literal line:
+
+```
+REVIEW MODE: cross-model (<writer> ⇄ <reviewer>) | solo (user-approved) | NONE
+```
+
+Those are the only three legal values. `solo` is legal only when the user's approval is recorded in-thread. A
+run with no distinct reviewer process must print `REVIEW MODE: NONE` and must not claim review rounds ≥ 1.
 
 ## Hard-failure handling
 

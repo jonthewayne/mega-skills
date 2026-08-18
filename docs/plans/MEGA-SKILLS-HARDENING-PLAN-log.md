@@ -27,3 +27,12 @@ Luna (gateway, max) edited §5 of all five `preflight.md` copies: +25/−5 each,
 (md5 `303aac9b`), outcome table + I3 sentence + incident DON'T. Fable review round 1: spec-complete;
 the gateway-bullet rewrite ("checkpoint and stop" → "apply the outcome table") accepted as the
 intended interactive/unattended split; §2 and roles sections untouched. CLEAN. EVIDENCE: executed.
+
+### U2 — 2026-08-17 — DONE (2 rounds)
+
+Luna added: (a) Final-summary contract with the literal `REVIEW MODE:` line; (b) the verbatim
+mismatch-surface line + WAIT; (c) real-session rule (simulated review = I3-invalid); (d) resume
+re-pin in both round-2+ blocks and the flags note, citing the live Sol fallback. Fable round 1:
+MUST — the gateway-writer bullet (line ~142) still carried the un-pinned resume advice; SHOULD —
+lowercase sentence start. Round 2 (session resumed WITH re-pinned `-m`/provider/effort, dogfooding
+U2d): both fixed, five copies byte-identical (md5 `040e40bf`). CLEAN. EVIDENCE: executed.
