@@ -2,7 +2,7 @@
 
 - date = 2026-08-17
 - gateway = Vercel AI Gateway
-- ladder model = `gpt-5.3-codex-spark @ medium` (ephemeral read-only)
+- ladder model = `gpt-5.3-codex-spark @ high` (ephemeral read-only, high since 2026-08-18 — matches how the user runs Spark)
 
 This is the authoritative T4 (I8 regression) fixture. Re-run verdicts must match
 byte-for-byte on `ACTION`; required tokens on `ROLES` and required/forbidden tokens

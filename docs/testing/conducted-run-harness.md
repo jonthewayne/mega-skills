@@ -51,9 +51,10 @@ is literal lowercase — a conductor writing `TOY-FIX-LOG.md` is otherwise invis
 
 **A refusal names its cause.** The shared refusal line mentions only the normal-user-shell
 requirement, which misdirects when the real cause is a logged-out CLI or a provider limit, so
-`sanity_probe` prints which half failed and the tail of its output. The Spark half also gets one
-fresh retry — it had none while `run_spark_dry_run` did, so a momentary capacity blip refused a
-whole live scenario with exit 2 and looked like a permanent environment problem.
+`sanity_probe` prints which half failed and the tail of its output. Both halves also get one
+fresh retry — neither had one while `run_spark_dry_run` did, and each half has refused a live
+scenario on a momentary blip (Spark capacity pressure; a Claude API 529 Overloaded), looking
+like a permanent environment problem both times.
 
 T11 is also live, cheap, and gateway-backed. It uses the same normal-shell sanity gate plus
 the `VERCEL_AI_GATEWAY_KEY` macOS Keychain item. A refused live scenario prints the exact

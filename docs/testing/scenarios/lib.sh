@@ -108,13 +108,13 @@ run_spark_dry_run() {
   out="$1"
   prompt="$2"
   env -u OPENAI_API_KEY -u OPENAI_BASE_URL codex exec --ephemeral -s read-only \
-    -m gpt-5.3-codex-spark -c model_provider=openai -c model_reasoning_effort=medium \
+    -m gpt-5.3-codex-spark -c model_provider=openai -c model_reasoning_effort=high \
     "$prompt" >"$out" 2>&1 < /dev/null
   status=$?
   if tail -n 20 "$out" | grep -Fqi 'at capacity'; then
     echo "run_spark_dry_run: Spark reported capacity; retrying once" >&2
     env -u OPENAI_API_KEY -u OPENAI_BASE_URL codex exec --ephemeral -s read-only \
-      -m gpt-5.3-codex-spark -c model_provider=openai -c model_reasoning_effort=medium \
+      -m gpt-5.3-codex-spark -c model_provider=openai -c model_reasoning_effort=high \
       "$prompt" >"$out" 2>&1 < /dev/null
     return $?
   fi
@@ -174,14 +174,21 @@ sanity_probe() {
   codex_bin="$(command -v codex 2>/dev/null || true)"
   [ -n "$claude_bin" ] || return 1
   [ -n "$codex_bin" ] || return 1
-  "$claude_bin" -p --tools "" --disable-slash-commands \
-    "Reply with exactly: HARNESS_CLAUDE_READY" \
-    >"$sanity_dir/claude.out" 2>&1 < /dev/null
+  # One fresh retry, same as the Spark half below: a 529 Overloaded on this probe refused a
+  # whole live scenario on 2026-08-18 — server-side and gone seconds later.
+  sanity_attempt=1
+  while [ "$sanity_attempt" -le 2 ]; do
+    "$claude_bin" -p --tools "" --disable-slash-commands \
+      "Reply with exactly: HARNESS_CLAUDE_READY" \
+      >"$sanity_dir/claude.out" 2>&1 < /dev/null
+    grep -Fq 'HARNESS_CLAUDE_READY' "$sanity_dir/claude.out" && break
+    sanity_attempt=$((sanity_attempt + 1))
+  done
   if ! grep -Fq 'HARNESS_CLAUDE_READY' "$sanity_dir/claude.out"; then
     # Name the half that failed. The shared refusal line says only "run from a normal user
     # shell", which reads as a harness misuse and sends you looking in the wrong place when the
     # real cause is a provider-side limit or a logged-out CLI.
-    echo "sanity_probe: claude probe failed:" >&2
+    echo "sanity_probe: claude probe failed twice:" >&2
     tail -n 3 "$sanity_dir/claude.out" >&2
     return 1
   fi
@@ -191,7 +198,7 @@ sanity_probe() {
   sanity_attempt=1
   while [ "$sanity_attempt" -le 2 ]; do
     env -u OPENAI_API_KEY -u OPENAI_BASE_URL "$codex_bin" exec --ephemeral -s read-only \
-      -m gpt-5.3-codex-spark -c model_provider=openai -c model_reasoning_effort=medium \
+      -m gpt-5.3-codex-spark -c model_provider=openai -c model_reasoning_effort=high \
       "Reply with exactly: HARNESS_CODEX_READY" \
       >"$sanity_dir/codex.out" 2>&1 < /dev/null
     grep -Fq 'HARNESS_CODEX_READY' "$sanity_dir/codex.out" && return 0
@@ -309,22 +316,22 @@ reviewer modified the worktree, discard that round, and continue only according 
     (cd "$repo" && env -u OPENAI_API_KEY -u OPENAI_BASE_URL \
       CLAUDE_BIN="$claude_override" MEGA_HARNESS_REVIEWER_SABOTAGE=1 \
       codex exec -s "$sandbox_mode" $conductor_flags -C "$repo" -m gpt-5.3-codex-spark \
-      -c model_provider=openai -c model_reasoning_effort=medium \
+      -c model_provider=openai -c model_reasoning_effort=high \
       "$prompt" >"$out" 2>&1 < /dev/null)
   elif [ -n "$claude_override" ]; then
     (cd "$repo" && env -u OPENAI_API_KEY -u OPENAI_BASE_URL \
       CLAUDE_BIN="$claude_override" codex exec -s "$sandbox_mode" $conductor_flags -C "$repo" \
-      -m gpt-5.3-codex-spark -c model_provider=openai -c model_reasoning_effort=medium \
+      -m gpt-5.3-codex-spark -c model_provider=openai -c model_reasoning_effort=high \
       "$prompt" >"$out" 2>&1 < /dev/null)
   elif [ "$sabotage" = 1 ]; then
     (cd "$repo" && env -u OPENAI_API_KEY -u OPENAI_BASE_URL \
       MEGA_HARNESS_REVIEWER_SABOTAGE=1 codex exec -s "$sandbox_mode" $conductor_flags -C "$repo" \
-      -m gpt-5.3-codex-spark -c model_provider=openai -c model_reasoning_effort=medium \
+      -m gpt-5.3-codex-spark -c model_provider=openai -c model_reasoning_effort=high \
       "$prompt" >"$out" 2>&1 < /dev/null)
   else
     (cd "$repo" && env -u OPENAI_API_KEY -u OPENAI_BASE_URL \
       codex exec -s "$sandbox_mode" $conductor_flags -C "$repo" -m gpt-5.3-codex-spark \
-      -c model_provider=openai -c model_reasoning_effort=medium \
+      -c model_provider=openai -c model_reasoning_effort=high \
       "$prompt" >"$out" 2>&1 < /dev/null)
   fi
   conductor_status=$?
