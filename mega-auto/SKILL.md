@@ -1,7 +1,7 @@
 ---
 name: mega-auto
 description: "Take one issue from description to a reviewed PR, then resume it for explicit landing and cleanup. Use when the user says 'mega auto', 'mega auto setup', or 'set up my loop', or asks to 'merge it', 'merge the Mega Auto PR', 'land this PR', or 'merge and clean up'."
-argument-hint: "[setup | issue/task | land/merge [PR] | cleanup [PR]] [size=full|light|auto] [worktree(on by default)|no-worktree] [roles]"
+argument-hint: "[setup | issue/task | land/merge [PR] | cleanup [PR]] [size=full|light|auto] [worktree(on by default)|no-worktree] [roles] [subagent-model=… subagent-effort=… subagent-context=…]"
 ---
 
 # mega-auto — one task → reviewed PR; later explicit landing → confirmed cleanup
@@ -56,7 +56,8 @@ just to land an already-recorded PR.
 ### 0. Preflight + resolve roles
 Run `references/preflight.md` (host, **roles**, demand-driven spawned-launch capability, CE + gstack,
 auto-compaction). Resolve all four roles (`planner`, `plan-reviewer`, `builder`, `code-reviewer`) per
-`references/roles.md`; enforce `reviewer ≠ writer`; print them.
+`references/roles.md`; enforce `reviewer ≠ writer`; resolve the independent internal-subagent
+model/effort/context policy; print both the roles and that policy.
 
 ### 1. Size + resolve the target repo(s)
 Run `references/task-sizing.md` → `not-ready` (park) | `light` | `full` (review is **never** skipped; only the

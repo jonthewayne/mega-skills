@@ -15,6 +15,24 @@ do not probe with API/gateway variables removed and then invoke with them inheri
 provider. A successful desktop/Keychain-backed probe is enough; headless token setup is only remediation when a
 required detached CLI cannot authenticate.
 
+## Controlled-helper transport
+
+This implements the `subagent-*` policy from `roles.md`; it is separate from the phase-role adapters below.
+
+- Native Codex helper in the active phase: omit `model` to preserve the phase route, pass the resolved
+  `reasoning_effort`, and map context to `fork_context=false|true`.
+- Codex helper on another provider or outside the active phase: resolve the concrete route and use
+  `codex exec -m <model> -c model_reasoning_effort=<effort>` with a complete brief. Separate processes support
+  `context=none` only.
+- Claude helper: use native Agent only when it can express and verify model, effort, and context. Otherwise use
+  `claude -p --model <model> --effort <effort>` with task-appropriate tools/permissions and a complete brief;
+  this path supports `context=none` only. Tool-less mode is for prose-only review, not a general default.
+- Every separate route is a `REQUIRED_SPAWNED_LAUNCH` and must pass the exact preflight capability proof.
+  `context=all` plus a separate route is invalid: stop/park rather than silently changing context.
+
+The preflight line records the run default. Print a concrete `helper-launch:` line for a cross-phase resolution
+or per-task exception so the actual model, effort, and context remain auditable.
+
 ## Which CLI runs a role — an invocation decision, not just host-vs-other
 
 **Invariant shorthand:** I3 — an inline script is not a subprocess role: code/text produced by the conductor's own

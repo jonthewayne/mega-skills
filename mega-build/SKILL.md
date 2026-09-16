@@ -1,7 +1,7 @@
 ---
 name: mega-build
 description: "Build and verify a plan through production readiness, using cross-model review and end-to-end checks. Use when the user says 'mega build' or 'build this plan', wants a plan executed to prod-ready, or asks to 'auto'/'auto pr' commit/open a PR."
-argument-hint: "[plan path, or blank to pick from docs/plans/] [worktree] [builder=<cli>/<model> · or natural language] [auto | auto pr] [review-only]"
+argument-hint: "[plan path, or blank to pick from docs/plans/] [worktree] [builder=<cli>/<model>] [subagent-model=… subagent-effort=… subagent-context=…] [auto | auto pr] [review-only]"
 ---
 
 # mega-build — build → review → test → docs → ship
@@ -20,8 +20,9 @@ across subagents); reserve subagents for read-only review and genuinely-parallel
 Run `references/preflight.md` (host, **roles**, demand-driven spawned-launch capability, CE + gstack,
 auto-compaction). Resolve the
 `builder` + `code-reviewer` roles per `references/roles.md` (model/effort per phase, natural-language or grammar,
-latest/high defaults) and the reviewer invocation per `references/host-adapter.md` (cross-model by default; solo
-fallback auto-detected and surfaced).
+latest/high defaults), resolve and print the independent internal-subagent model/effort/context policy, and
+resolve the reviewer invocation per `references/host-adapter.md` (cross-model by default; solo fallback
+auto-detected and surfaced).
 
 ## 0b. Select the target + open the log
 
@@ -157,7 +158,8 @@ Write the concise final summary to the log and the conversation.
 
 ## Guardrails
 
-- One build thread; subagents only for read-only review + truly-parallel work.
+- One build thread; conductor-controlled helpers only for read-only review + truly-parallel work, using the
+  resolved internal policy and a complete narrow brief rather than inherited context by default.
 - Stick to the plan; ask before changing high-level goals/architecture; document implementation deviations.
 - Tests are (almost) always possible — pick the level (unit/integration/e2e); a flagged gap is MUST FIX.
 - Do **not** commit/push unless `auto`/`auto pr` is set; PRs target `dev`, never `main`.

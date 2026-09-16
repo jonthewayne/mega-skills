@@ -81,6 +81,19 @@ Every skill resolves four **roles**, each an independent `(CLI, model, effort)` 
 
   Explicit form: `mega-build <plan> builder=codex/gpt-5.5/high plan-reviewer=claude/claude-opus-4-8/high`.
 
+- **Controlled helpers have a separate budget control.** The planner/builder/reviewer roles above are independent
+  worker sessions; extra helpers launched directly by the Mega conductor default to `inherit / medium / none`—
+  the phase's routed model, medium effort, and no copied parent turns. Override all three independently with
+  `subagent-model=<inherit|model-id> subagent-effort=<level> subagent-context=<none|all>`, or say it naturally:
+  “subagents use Codex Luna (`gpt-5.6-luna`) at low effort with no parent context.” That example deliberately
+  moves helper requests to the Codex/OpenAI quota. The skill prints the resolved
+  policy at preflight as `internal-subagents: model=… · effort=… · context=…`. Full context and `high`+ effort
+  are deliberate opt-ins, not accidental inheritance. A native Codex helper maps context to `fork_context`; a
+  separate `codex exec` or `claude -p` helper must use `context=none` and receives model + effort explicitly.
+  Gateway spend still requires an explicit opt-in: say “via the gateway” or supply a literal
+  `subagent-model=vercel-ai-gateway/...` slug. The global Codex `[agents]` effort default can affect
+  CE's native Codex children, but Mega cannot control hidden CE model/context choices unless CE exposes them.
+
 - **A role can also run on the Vercel AI Gateway** — `builder=gateway/openai/gpt-5.6-luna/high`, or just *"build with LunaMax."* This is **opt-in only and never a fallback**: the gateway spends metered credits, so a role reaches it only when you name it, and a failed local role stops the run rather than quietly rerouting there. Plain-language names resolve against [`gateway-delegate`](gateway-delegate/SKILL.md), which ships with the pack and holds the one copy of the slug/effort/price table. That same skill also hands a single self-contained task straight to a gateway model with no conducted run around it.
 
 > The old `delegate` boolean is **retired** — roles replace it. The word "delegate" still works as a spoken synonym for "build with the other model," but there's one underlying mechanism now: roles. Full detail in [`roles.md`](mega-build/references/roles.md).

@@ -71,6 +71,19 @@ Per `roles.md`, resolve the run's roles before anything else runs:
   claude claude-opus-4-8/high`. Show only the roles the skill uses (`mega-plan`: planner + plan-reviewer;
   `mega-build`/`mega-review`: builder + code-reviewer; `mega-auto`: all four). **`mega-mind` is a PM — it has no
   writer/reviewer roles and skips role resolution entirely** (it carries no `roles.md`).
+- Resolve the independent internal-helper policy from `subagent-model`, `subagent-effort`, and
+  `subagent-context` or equivalent natural language. User values win; otherwise use
+  **`inherit / medium / none`**. Resolve only an effort supported by the selected model/CLI, then print the
+  run-default policy once beside the roles as
+  `internal-subagents: model=<model|inherit-phase> · effort=<level> · context=<none|all>`.
+- Resolve the helper transport too. A native Codex helper uses `fork_context=false|true`; every separate
+  `codex exec` or `claude -p` helper supports `context=none` only and must carry its resolved model **and effort**
+  explicitly. Reject `context=all` for a separate process. If an invocation names a separate-process helper
+  route up front, add that exact `(CLI, model, effort, cwd, environment)` to `REQUIRED_SPAWNED_LAUNCHES` now.
+  A helper chosen dynamically later gets the same proof immediately before launch. A task-specific effort
+  exception or cross-phase resolution prints one concrete `helper-launch:` line at launch time. The global Codex
+  `[agents]` effort default may affect native Codex children inside CE, but Mega's model/context knobs do not
+  control CE's hidden fan-out unless CE exposes them.
 
 Then derive `REQUIRED_SPAWNED_LAUNCHES` from the final invocation decisions in `host-adapter.md`. A selected
 transport determines whether a spawned provider is required; each unique capability spec is `(resolved CLI

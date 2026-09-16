@@ -1,7 +1,7 @@
 ---
 name: mega-plan
 description: "Turn an idea or existing plan into a build-ready plan with research, clarifying questions, and independent review. Use when the user says 'mega plan' or 'plan this end to end', asks for 'mega-plan review-only <plan>', or says 'fast'/'autoplan'."
-argument-hint: "[feature description, or a plan path to review] [review-only] [fast] [autoplan] [interactive]"
+argument-hint: "[feature description or plan path] [review-only] [fast] [autoplan] [interactive] [subagent-model=… subagent-effort=… subagent-context=…]"
 ---
 
 # mega-plan — idea → build-ready plan
@@ -37,8 +37,9 @@ never runs until you've shaped the plan and said go. Steering at the gates *is* 
 Run `references/preflight.md` (detect host, resolve **roles**, derive and prove only the exact spawned launch
 specs the run needs, check CE + gstack and auto-compaction). Resolve the `planner` + `plan-reviewer` roles per `references/roles.md`
 (model/effort per phase — e.g. "plan with Fable" sets the planner and the plan-reviewer defaults to the opposite
-CLI) and the reviewer invocation per `references/host-adapter.md` — for mega-plan the reviewer reviews the **plan
-document**, but the call/resume mechanics are identical.
+CLI), resolve and print the independent internal-subagent model/effort/context policy, and resolve the reviewer
+invocation per `references/host-adapter.md` — for mega-plan the reviewer reviews the **plan document**, but the
+call/resume mechanics are identical.
 
 ## 1. Create the draft — research + clarifying questions  *(skip in review-only mode)*
 
@@ -54,6 +55,8 @@ document**, but the call/resume mechanics are identical.
 Invoke CE's `ce-plan` with the feature description → it fans out grounded research and **asks its own clarifying
 questions** (let it; this opening Q&A always happens, including under `fast`). It writes
 `docs/plans/<date>-<slug>.md`. Set the plan header `Status: Not started` (see `references/plan-selection.md`).
+CE owns any fan-out internal to `ce-plan`; do not claim the Mega helper policy controls it unless CE later exposes
+and receives those settings. The policy applies to additional helpers this conductor launches directly.
 **No `ce-brainstorm`** — start at `ce-plan`.
 
 > **Open with an explicit unknowns pass — surface *the user's* blind spots, not just the plan's.** `ce-plan`'s

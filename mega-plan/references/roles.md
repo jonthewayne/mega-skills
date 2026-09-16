@@ -36,9 +36,45 @@ Not every skill uses all four: `mega-plan` uses `planner` + `plan-reviewer`; `me
 - **Defaults behaviorally preserve today's behavior** — host writes, opposite CLI reviews. A run that sets no
   roles behaves as the pack always has (modulo the resolved-roles print line).
 
+### 2a. Controlled internal-helper policy
+
+The four phase roles above are separate worker sessions. Any additional helper the Mega conductor controls has
+independent model, effort, and parent-context choices. Users can set them per run with companion keys:
+
+```text
+subagent-model=<inherit|model-id> subagent-effort=<level> subagent-context=<none|all>
+```
+
+Natural language is equivalent: “subagents inherit the phase model at medium with no parent context.” Defaults
+are **`inherit / medium / none`**. At preflight print the resolved run default once as
+`internal-subagents: model=<model|inherit-phase> · effort=<level> · context=<none|all>`.
+
+- `inherit` means the active phase role, not necessarily the conductor. Inside that role's native process, omit
+  the spawn model. If conductor and phase differ, resolve `inherit` to the phase role's concrete CLI/model/effort
+  and launch through that transport explicitly; never inherit the conductor accidentally. Before a cross-phase
+  launch or task-specific effort exception, print `helper-launch: phase=<role> · model=<concrete-model> ·
+  effort=<level> · context=<none|all>`.
+- Under a Codex phase, native `context=none|all` maps to `fork_context=false|true`. A plain in-app model override
+  uses the Codex/OpenAI pool.
+- A different provider-prefixed route is a separate
+  `codex exec -m <provider/model> -c model_reasoning_effort=<resolved-effort>` launch. Under a Claude phase, a
+  controlled helper may use a native Agent only when it can express and verify model, effort, and context;
+  otherwise use `claude -p --model <model> --effort <resolved-effort>` with task-appropriate tools/permissions.
+  Separate processes support `context=none` only. `context=all` with such a route is invalid: stop at preflight
+  (or park an unattended run) and never downgrade it silently.
+- Never silently inherit high-end effort. Use `low` for mechanical scans, `medium` for normal helpers, and
+  `high` or above only when the task or user warrants it. Resolve only a level the selected model/CLI supports.
+- The global Codex `[agents]` effort default may still affect native Codex children launched inside CE. Mega's
+  `subagent-*` model/context contract does not govern hidden fan-out unless CE exposes and receives those knobs.
+- Send one complete task and wait. Follow up only with new facts, a correction, or a changed requirement—not
+  routine status chatter.
+
+Core planner, builder, and reviewer launches are already self-contained processes; this companion grammar
+governs only extra conductor-controlled helpers, not the four phase-role assignments themselves.
+
 ## 3. Config grammar (per-invocation; layered later)
 
-Inline overrides use one grammar:
+Phase-role overrides use one grammar:
 
 ```
 <role>=<cli>[/<model>[/<effort>]]
@@ -54,6 +90,21 @@ Slash-separated, left-anchored. Examples:
 `planner=claude/claude-fable-5  builder=codex/gpt-5.5/high  plan-reviewer=claude/claude-opus-4-8/high`.
 **No colon forms** (`codex:high` is ambiguous — model or effort?). An invalid role/cli/model → **reject at
 preflight, don't guess.** (A persistent per-project config file is a later addition; until then, inline only.)
+
+The three `subagent-*` companion keys in §2a are a separate flat grammar; they are not phase-role strings:
+
+- `inherit` means the active phase route.
+- Plain `gpt-*` selects the native Codex/OpenAI pool; unprefixed `claude-*` selects Claude Code.
+- `<provider>/<model>` (`devin/...`, `anthropic/...`, `opencode-go/...`, `vercel-ai-gateway/...`) selects an
+  OpenCodex route through separate `codex exec`.
+- A literal `vercel-ai-gateway/...` value is itself an explicit opt-in to metered Vercel spend, equivalent to
+  saying “via the gateway.” The phase-role spelling `gateway/<vendor>/<model>` is not valid in this flat grammar.
+- `codex/gpt-*` and `claude/claude-*` belong only to the phase-role grammar above and are invalid as
+  `subagent-model` values. Reject ambiguous or invalid values; never guess.
+
+For `subagent-effort`, Codex accepts `low|medium|high|xhigh|max|ultra` only where the selected model supports the
+level; the installed Claude Code CLIs expose `low|medium|high|xhigh|max`. Reject unsupported values at preflight;
+do not silently choose a neighboring level.
 
 ## 4. Defaults resolve to latest + high
 

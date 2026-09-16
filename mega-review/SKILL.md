@@ -1,7 +1,7 @@
 ---
 name: mega-review
 description: "Review already-coded work against its plan and finish the verification needed for production readiness. Use when the user says 'mega review', invokes 'mega-build review-only', or wants implemented code reviewed and finished."
-argument-hint: "[plan path(s), or blank to pick from docs/plans/] [base:<branch>] [worktree] [builder=<cli>/<model> · or natural language] [auto | auto pr]"
+argument-hint: "[plan path(s), or blank to pick from docs/plans/] [base:<branch>] [worktree] [builder=<cli>/<model>] [subagent-model=… subagent-effort=… subagent-context=…] [auto | auto pr]"
 ---
 
 # mega-review — converge on already-coded work
@@ -18,10 +18,11 @@ commits. **It shares the exact shared modules as `mega-build`** — `mega-review
 Run `references/preflight.md` (host, **roles**, demand-driven spawned-launch capability, CE + gstack,
 auto-compaction); resolve the
 `builder` (the role that applies fixes here) + `code-reviewer` per `references/roles.md`, and the reviewer
-invocation per `references/host-adapter.md`. By default the host CLI applies the fixes and the **opposite CLI**
-reviews (cross-model). Override the fixer in natural language ("apply fixes with Codex", "review with Opus") or
-the grammar (`builder=codex/gpt-5.5/high`); the reviewer always flips to the opposite of whoever applies the
-fixes. (The word "delegate" still works as a spoken synonym for `builder=<the other CLI>`.)
+invocation per `references/host-adapter.md`. Resolve and print the independent internal-subagent
+model/effort/context policy too. By default the host CLI applies the fixes and the **opposite CLI** reviews
+(cross-model). Override the fixer in natural language ("apply fixes with Codex", "review with Opus") or the
+grammar (`builder=codex/gpt-5.5/high`); the reviewer always flips to the opposite of whoever applies the fixes.
+(The word "delegate" still works as a spoken synonym for `builder=<the other CLI>`.)
 
 ## 0b. Select the target + open the log
 

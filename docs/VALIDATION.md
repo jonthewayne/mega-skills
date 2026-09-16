@@ -72,8 +72,36 @@ plumbing (Phase 1) works under Codex, everything downstream is high-confidence.
       probe; a selected `claude -p`/`codex exec` action probes only after worker classification and immediately
       before launch.
 - [ ] Writer adapter, inverted direction: "plan with **Fable**" under Codex → shells to
-      `claude -p --model claude-fable-5 --permission-mode acceptEdits` → returns a plan file (verify non-empty).
+      `claude -p --model claude-fable-5-1 --permission-mode acceptEdits` → returns a plan file (verify non-empty).
 - [ ] Roles resolve + print (`planner: … · plan-reviewer: … · builder: … · code-reviewer: …`) with the right models.
+- [ ] **Internal-helper budget policy:** with no override, preflight prints
+      `internal-subagents: model=inherit-phase · effort=medium · context=none`. Run two native Codex helpers with
+      a temporary high global default, no model override, and `fork_context=false`: one inherited-effort child
+      and one explicit-low child, then inspect
+      `python3 ~/.codex/skills/model-routing/scripts/ledger_check.py --since 10m` plus the matching
+      `~/.opencodex/usage.jsonl` rows. Require the parent's provider/model with `requestedEffort: "high"` for the
+      inherited child and `"low"` for the explicit child. Treat this as request-level evidence.
+- [ ] Set all three keys independently and test the natural-language equivalent. A plain Codex model override
+      must hit provider `openai`. A provider-prefixed model must produce a preflighted
+      `codex exec -m <slug> -c model_reasoning_effort=<resolved>` (or Claude equivalent), and
+      `subagent-context=all` with that separate-process transport must be rejected before launch.
+- [ ] Under a Claude phase, confirm a conductor-controlled helper uses
+      `claude -p --model <resolved> --effort <resolved>` with a complete brief and no inherited transcript. Do
+      not count CE's private fan-out as passing this check unless CE exposes the controls.
+- [ ] Prove the four duplicated reference copies have not drifted:
+
+      ```zsh
+      set -e
+      for f in roles.md preflight.md host-adapter.md; do
+        cmp mega-build/references/$f mega-plan/references/$f
+        cmp mega-build/references/$f mega-review/references/$f
+        cmp mega-build/references/$f mega-auto/references/$f
+      done
+      echo PASS
+      ```
+
+      Mega Mind intentionally has no `roles.md`; its `preflight.md` and `host-adapter.md` are PM-specific copies
+      that deliberately remain outside this equality loop and controlled-helper contract.
 - [ ] **Interactive model-switch *surfaces*, not silent sub-thread:** on a thread set to model A, ask to "plan
       with **model B**" → the skill **stops and asks you to switch this thread to B** (interactive-authoring stays
       native in your thread), and does **not** quietly spawn a subprocess. Then confirm the opposite in
