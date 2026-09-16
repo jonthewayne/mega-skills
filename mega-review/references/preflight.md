@@ -12,29 +12,78 @@ skip the corresponding probes per the stability tiers below. If it doesn't exist
 run the full preflight and **write it** (create the dir). After any run, write back changes.
 
 ```json
-{ "hostname": "mighteous", "arch": "x86_64", "updated": "2026-07-23",
-  "permanent": { "inChromePossible": false, "gstackBrowseRuns": false },
-  "semiStable": { "cePluginClaude": true, "cePluginCodex": true, "gstackSkills": true,
-                   "playwrightChromium": true,
-                   "autoCompaction": { "claudeWindow": 250000, "claudePct": 60,
-                                       "codexLimit": 150000 } },
-  "notes": "Intel: in-Chrome host apps can never run; gstack browse is an arm64 binary (bad CPU type). Browser evidence path = Playwright (chromium pre-pulled, probe-verified)." }
+{
+  "schema": "mega-skills.preflight-cache/v2",
+  "hostname": "mighteous",
+  "arch": "x86_64",
+  "probe_time": "2026-08-26T19:00:00Z",
+  "manifest_revision": "2026-08-26.1",
+  "manifest_fingerprint": "sha256:<compatibility-manifest-bytes>",
+  "dependency_revision": {
+    "compound-engineering": "3.23.4",
+    "gstack": "1.69.0.0"
+  },
+  "dependency_fingerprint": "sha256:<canonical-dependency-record>",
+  "capabilities": {
+    "ce.plan": {
+      "state": "certified", "version": "3.23.4",
+      "fingerprint": "sha256:<ce-package-and-entrypoint>",
+      "probe_time": "2026-08-26T19:00:00Z"
+    },
+    "browser.headless": {
+      "state": "experimental", "version": null,
+      "fingerprint": "sha256:<browser-runtime>",
+      "probe_time": "2026-08-26T19:00:00Z"
+    }
+  },
+  "providers": {},
+  "notes": "Intel: native in-Chrome host apps are unavailable; agent-browser is the browser evidence path."
+}
 ```
 
-**Stability tiers:**
-- **`permanent`** — facts of the machine; **never re-probe** while the file exists: CPU arch,
-  whether in-Chrome is even *possible* (Apple-Silicon-only host apps → permanently false on Intel),
-  whether the gstack `browse` binary runs on this arch (§7).
-- **`semiStable`** — trust for **7 days** (by `updated`), then re-verify on the next run: CE plugin
-  (§3), gstack skills (§4), Playwright browser cache, auto-compaction (§8).
-- **Volatile — always live-check when relevant (they're cheap and can flip between runs):** which agent is
-  driving (§1/§2), required spawned-provider capability (§5), in-Chrome *actually connected right now*
-  (§7 — only if `inChromePossible` and the run needs it), notification readiness (§6), permission posture (§9).
+### Cache contract and invalidation
+
+The cache is a **v2 evidence record**, not a bag of booleans. Every write must include
+the schema, host identity, `probe_time`, the exact compatibility-manifest revision and
+byte fingerprint, detected dependency revisions, a fingerprint of those dependency
+records, and the capability records that were actually probed. A capability record has
+`state` (`unavailable`, `degraded`, `experimental`, or `certified`), observed version,
+fingerprint, and its own probe time. Provider records use the same shape and are created
+only when a selected role or transport requires that provider.
+
+Before trusting a cached result, compare the manifest revision **and** fingerprint,
+dependency revisions **and** fingerprint, host identity, and cache age. Reprobe the
+selected capability when its entry is missing, below the manifest minimum, above the
+tested version, has a changed fingerprint/state, or is older than the adopted
+seven-day semi-stable window. An observed version above the tested version is a
+warning—not a silent certification—and should be recorded for later compatibility
+work. A packaged CE cache that is git-dirty is still fingerprinted by its installed
+bytes and status; it is not assumed to be equivalent to a clean release.
+
+Provider probes are demand-driven: if no resolved role uses a provider, do not inspect
+its binary, credentials, quota, or cache entry. If a provider is selected, probe it
+immediately before the exact launch and persist the result under its provider key.
+This keeps unused providers out of both logs and auth prompts. A manifest/dependency/
+capability drift invalidates only the affected cached evidence, while a changed host
+or global probe time invalidates the record as a whole.
+
+The old `updated`, `permanent`, and `semiStable` fields are v1 and must not be trusted
+as v2 evidence. On first read, retain them only as migration input, run the required
+probes, and write a complete v2 record. Cache files contain no credentials, prompts,
+transcripts, full paths, or provider responses.
+
+**Stability tiers in v2:**
+- **Host facts** such as architecture may be reused only while hostname, host identity, manifest/dependency
+  fingerprints, and the relevant capability record still match. Store them as normal evidence, not a
+  `permanent` boolean.
+- **Semi-stable capabilities** such as CE, gstack, browser runtime, and auto-compaction may be reused for seven
+  days from that capability's own `probe_time`; then re-probe on the next relevant run.
+- **Volatile capabilities** are always live-checked when relevant: host/controller mode, required spawned
+  providers, current browser connection, notifications, and permission posture.
 
 The `notes` field is for the next agent's benefit — one sentence of "what kind of machine is this and
-what did we conclude." A user saying "re-run preflight" / a `fresh` arg → ignore the cache, full probe,
-rewrite. If a semiStable probe *fails* where the cache said true (e.g. plugin uninstalled), fix/surface
-it and update the file — never silently trust a contradicted cache.
+what did we conclude." A user saying "re-run preflight" / a `fresh` arg → ignore the cache, run the relevant
+probes, and rewrite v2 evidence. If a cached capability is contradicted, fix/surface it and update that record.
 
 ## 1. Detect the host (which agent is driving)
 
@@ -53,8 +102,9 @@ Per `roles.md`, resolve the run's roles before anything else runs:
 - Parse **inline overrides** (`<role>=<cli>[/<model>[/<effort>]]`) and/or the **natural-language** phrasing
   ("plan with Fable", "build with Codex on high", "review the build with Sonnet to save tokens"; the word
   "delegate" resolves to `builder=<the CLI opposite the host>`).
-- **Fill omissions:** writer → host CLI + host default; reviewer → the **opposite CLI of its phase's writer**;
-  omitted model → that CLI's **latest** (`claude-opus-4-8` / `gpt-5.5`); omitted effort → **`high`**.
+- **Fill omissions:** writer → host CLI + the model/effort resolved by the current host or caller capability
+  record; reviewer → the **opposite CLI of its phase's writer** plus that provider's current configured
+  model/effort. Never encode a moving `latest` alias, a vendor-specific fallback, or a silent effort upgrade.
 - **Resolve the default opposite-provider reviewer before enforcing or printing the final roles.** A lightweight
   binary-presence lookup is enough: `command -v claude`; for Codex, `command -v codex`, then the executable
   `/Applications/ChatGPT.app/Contents/Resources/codex`. Record the exact successful path as `CLAUDE_BIN` or
@@ -71,6 +121,13 @@ Per `roles.md`, resolve the run's roles before anything else runs:
   claude claude-opus-4-8/high`. Show only the roles the skill uses (`mega-plan`: planner + plan-reviewer;
   `mega-build`/`mega-review`: builder + code-reviewer; `mega-auto`: all four). **`mega-mind` is a PM — it has no
   writer/reviewer roles and skips role resolution entirely** (it carries no `roles.md`).
+
+- In standalone mode, resolve and print the controlled-helper run default from `subagent-model`,
+  `subagent-effort`, and `subagent-context`, defaulting to `inherit / medium / none`. Resolve the transport too:
+  native Codex uses `fork_context`; separate `codex exec`/`claude -p` carries model and effort explicitly and
+  permits only `context=none`. Add every known separate helper route to `REQUIRED_SPAWNED_LAUNCHES`; prove a
+  dynamically chosen route immediately before launch. Print `helper-launch:` for cross-phase or per-task
+  exceptions. In caller-owned mode the caller supplies these bindings and Mega does not launch another helper.
 
 Then derive `REQUIRED_SPAWNED_LAUNCHES` from the final invocation decisions in `host-adapter.md`. A selected
 transport determines whether a spawned provider is required; each unique capability spec is `(resolved CLI
@@ -103,6 +160,26 @@ executable, model, effort, cwd, sanitized environment/provider config)` — not 
 CE runs **natively in whichever host is driving** — the alternate CLI (`codex exec` / `claude -p`) is used for
 the cross-model *reviewer* and the *writer adapter* (a role authored on the other CLI — see `roles.md` /
 `host-adapter.md`), but **never for reaching CE** (CE is always host-native).
+
+At the tested `3.23.4` floor, record this capability matrix instead of assuming that every host exposes every
+optional workflow layer:
+
+| Phase | Current CE capability | Required? | Loop owner |
+|---|---|---:|---|
+| Plan | `ce-plan` | yes for Mega Plan/Auto | Mega in standalone; caller in caller-owned mode |
+| Implement + local verify | `ce-work mode:return-to-caller` | yes for delegated CE work | Mega in standalone; caller in caller-owned mode |
+| Advisory review | `ce-code-review` | optional | Never owns Mega's independent convergence loop |
+| Browser smoke | `ce-test-browser` | optional | Mega in standalone; caller owns evidence in caller-owned mode and Mega returns a bounded request/result |
+| Full dogfood | `ce-dogfood` | optional and manual-only | Mega in standalone; caller owns dogfood in caller-owned mode and Mega returns a bounded request/result |
+| Continuity | `ce-handoff` | optional | Current orchestration owner |
+| Isolation | `ce-worktree` | optional | Host/caller-selected single worktree policy |
+| Health | `ce-setup` | optional | Preflight only |
+| Durable learning | `ce-compound` | optional | Finalization only |
+| Simplification | `ce-simplify-code` | optional | Mega in standalone; caller owns simplify scheduling in caller-owned mode and Mega returns a bounded request/result |
+
+Probe by capability name. Missing required capabilities produce a typed incompatibility. Missing optional
+capabilities are recorded once and use Mega's documented fallback; they never launch a duplicate reviewer,
+dogfood run, worktree, or parallelism loop.
 
 ## 4. gstack installed?
 
