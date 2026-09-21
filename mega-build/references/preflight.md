@@ -105,20 +105,23 @@ executable, model, effort, cwd, sanitized environment/provider config)` — not 
 
 ### 2a. OpenCodex in-app subagent gate
 
-If the active adapter is OpenCodex and this run may use the in-app Agent/Task surface, run this live guard before
-the first spawn:
+Resolve the controller and every planned in-app worker route before the first spawn. If any participant is
+routed/non-native, or any participant's route is unknown or hidden, run this live guard:
 
 ```bash
 python3 ~/.codex/skills/model-routing/scripts/check_v1_surface.py
 ```
 
-Any nonzero result is a hard preflight stop. The guard verifies saved V1 policy, disk rows, the live router
-catalog, and whether a serving Codex app-server is present and fresh; proxy/daemon clients do not count.
-Repair mode/catalog drift with `ocx v2 mode v1`; reload
-only an idle app-server when the guard names a stale process; rerun the guard before continuing. Run it after
-every OpenCodex update, provider/account change, direct config edit, model selection/catalog sync, and before
-every new Mega run that will use in-app subagents. Self-contained external `codex exec` and `claude -p` helpers
-do not use this encrypted collaboration envelope, so they do not require this gate.
+Any nonzero result is a hard preflight stop for that routed or uncertain in-app collaboration. The guard verifies
+saved V1 policy, disk rows, the live router catalog, and whether a serving Codex app-server is present and fresh;
+proxy/daemon clients do not count. Repair mode/catalog drift with `ocx v2 mode v1`; reload only an idle
+app-server when the guard names a stale process; rerun the guard before continuing.
+
+A provably native Codex controller with only native Codex in-app workers may proceed when the guard is unhealthy:
+record the warning and keep the run native-only. If a routed participant is added later, require the guard to
+pass before spawning it. Run the guard after every OpenCodex update, provider/account change, direct config edit,
+or model selection/catalog sync. Self-contained external `codex exec` and `claude -p` helpers do not use this
+encrypted collaboration envelope, so they do not require this gate.
 
 ## 3. compound-engineering installed? (host-native on both)
 

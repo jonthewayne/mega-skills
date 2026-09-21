@@ -299,16 +299,23 @@ Three flag mechanics, all verified, all easy to get wrong:
 > reviewer that "helpfully" edits what it found, which corrupts the loop because you can no longer
 > tell whether the builder or the reviewer wrote a fix.
 
-**So enforce `reviewer ≠ writer` by detection, not by permission.** Capture the worktree state before
-the review and re-check it after; a reviewer that modified anything is a protocol violation — say so
-and discard that round rather than silently accepting the edit.
+**So enforce `reviewer ≠ writer` by detection, not by permission.** The existing active checkout is the
+default; `$WORKTREE` below names that checkout and is not permission to create another one. Do not create a
+worktree merely for review. Capture a content-sensitive fingerprint for every Git repository in scope before
+the review and re-check it after. A reviewer that modified anything is a protocol violation — stop and inspect
+the mutation rather than silently accepting or reverting it.
 
 ```bash
-BEFORE="$(git -C "$WORKTREE" status --porcelain; git -C "$WORKTREE" rev-parse HEAD)"
+REVIEW_STATE_SCRIPT="${CODEX_HOME:-$HOME/.codex}/skills/factory-workflow/scripts/review_state.py"
+BEFORE="$(python3 "$REVIEW_STATE_SCRIPT" --repo "$WORKTREE")" || exit 1
 # … run the reviewer …
-[ "$(git -C "$WORKTREE" status --porcelain; git -C "$WORKTREE" rev-parse HEAD)" = "$BEFORE" ] \
-  || echo "PROTOCOL VIOLATION: reviewer modified the worktree — discard this round"
+python3 "$REVIEW_STATE_SCRIPT" --repo "$WORKTREE" --expect "$BEFORE" \
+  || { echo "PROTOCOL VIOLATION: reviewer modified the checkout — discard this round"; exit 1; }
 ```
+
+This detects changes to already-dirty tracked files, index state, nonignored untracked content, modes, and
+symlink targets. Ignored generated artifacts are excluded. Run it separately for each nested repository in the
+review assignment.
 
 ### Gateway as reviewer (`code-reviewer=gateway/…` — explicit only)
 
