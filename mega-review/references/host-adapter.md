@@ -5,6 +5,14 @@ Resolves how to **call a spawned CLI** for any role that runs **outside the curr
 to **resume** a reviewer across rounds. The role *model* (who does each phase, the config grammar, defaults,
 natural language) lives in `roles.md`; this module is the *invocation*.
 
+## Factory route authority
+
+When the factory `model-routing` skill is installed, read it and
+`model-routing/references/exec-workers.md` before a spawned call. Those files own pool resolution, exact model
+slugs, effort/context defaults, separate-worker templates, and ledger verification. This module still owns
+artifact contracts, reviewer isolation, resume lifecycle, hang detection, and failure handling. Its provider
+examples are illustrative; never let one override the route selected by `model-routing`.
+
 ## Precondition — prove only the launch this run will spawn
 
 After role resolution (or `mega-mind` target/transport selection) and the invocation decision below, every
@@ -23,7 +31,9 @@ This implements the `subagent-*` policy from `roles.md`; it is separate from the
   `reasoning_effort`, and map context to `fork_context=false|true`.
 - Codex helper on another provider or outside the active phase: resolve the concrete route and use
   `codex exec -m <model> -c model_reasoning_effort=<effort>` with a complete brief. Separate processes support
-  `context=none` only.
+  `context=none` only. A local-router route must use the active adapter from `model-routing`; under OpenCodex a
+  provider-prefixed route must not force `model_provider=openai` and must be verified in its ledger. Do not copy
+  that syntax or evidence source to Prism. A plain Codex model uses the native Codex subscription.
 - Claude helper: use native Agent only when it can express and verify model, effort, and context. Otherwise use
   `claude -p --model <model> --effort <effort>` with task-appropriate tools/permissions and a complete brief;
   this path supports `context=none` only. Tool-less mode is for prose-only review, not a general default.
@@ -237,9 +247,9 @@ env -u OPENAI_API_KEY -u OPENAI_BASE_URL \
 ### Claude as reviewer
 
 > **`<model>` is the BARE model id — strip the `<cli>/` prefix.** A role resolves as
-> `code-reviewer=claude/claude-opus-4-8/high`, but the flags take the pieces separately:
-> `--model claude-opus-4-8 --effort high`. Passing the role string through verbatim
-> (`--model claude/claude-opus-4-8`) fails with *"There's an issue with the selected model"*
+> `code-reviewer=claude/claude-opus-5/high`, but the flags take the pieces separately:
+> `--model claude-opus-5 --effort high`. Passing the role string through verbatim
+> (`--model claude/claude-opus-5`) fails with *"There's an issue with the selected model"*
 > and exit 1 — verified. The same split applies to `codex exec -m`. Only `<cli>=gateway`
 > keeps a slash in the model value, because there the slash is the **vendor** prefix
 > (`-m openai/gpt-5.6-luna`), not the CLI.
@@ -249,15 +259,15 @@ env -u OPENAI_API_KEY -u OPENAI_BASE_URL \
 env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN -u ANTHROPIC_BASE_URL \
   -u CLAUDE_CODE_USE_BEDROCK -u CLAUDE_CODE_USE_MANTLE -u CLAUDE_CODE_USE_VERTEX \
   -u CLAUDE_CODE_USE_FOUNDRY -u CLAUDE_CODE_USE_ANTHROPIC_AWS \
-  "$CLAUDE_BIN" -p --allowedTools "Bash,Read,Grep,Glob" \
+  "$CLAUDE_BIN" -p --allowedTools "Bash,Read,Grep,Glob" --disallowedTools "Edit,Write,NotebookEdit" \
   --model <model> [--effort <level>] "<REVIEW PROMPT>" < /dev/null
 
 # Round 2+ — continue the SAME session:
 env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN -u ANTHROPIC_BASE_URL \
   -u CLAUDE_CODE_USE_BEDROCK -u CLAUDE_CODE_USE_MANTLE -u CLAUDE_CODE_USE_VERTEX \
   -u CLAUDE_CODE_USE_FOUNDRY -u CLAUDE_CODE_USE_ANTHROPIC_AWS \
-  "$CLAUDE_BIN" -p --allowedTools "Bash,Read,Grep,Glob" \
-  --continue "<FOLLOW-UP PROMPT>" < /dev/null
+  "$CLAUDE_BIN" -p --allowedTools "Bash,Read,Grep,Glob" --disallowedTools "Edit,Write,NotebookEdit" \
+  --continue --model <same-model> [--effort <same-level>] "<FOLLOW-UP PROMPT>" < /dev/null
 ```
 
 #### The reviewer must be able to RUN the tests — `--allowedTools` is load-bearing

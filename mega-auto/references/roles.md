@@ -5,6 +5,20 @@ that in plain language. Replaces the old single `delegate` boolean with an expli
 CLI *invocation* (author call, reviewer call, resume) lives in `host-adapter.md`; this module is the **model** and
 the **config surface**.
 
+## Factory routing authority
+
+When the factory `model-routing` skill is installed, read it before resolving any role. It owns current model
+slugs, subscription/pool interpretation, helper transport, effort/context policy, and route verification. This
+module owns Mega-specific role grammar and enforcement. When `factory-workflow` is installed, it owns the
+portable one-owner plan/build/review/convergence method used with or without Mega. Provider examples here are
+illustrative; `model-routing` wins when they drift, and provider catalogs must not be copied into this file.
+
+In this factory, unqualified Codex/GPT names use the ChatGPT Codex subscription; unqualified
+Claude/Fable/Opus names use the native Claude Code subscription. A gateway or prefixed provider is selected
+only when named explicitly. Bare DeepSeek is unresolved and must ask for a provider. Adapter-specific effort
+preferences live in `model-routing`'s provider table. Detailed bounded-worker and resume templates live in
+`model-routing/references/exec-workers.md`.
+
 ## 1. The four roles
 
 Every phase is one of four roles, each an independent `(CLI, model, effort)` triple:
@@ -54,16 +68,17 @@ are **`inherit / medium / none`**. At preflight print the resolved run default o
   and launch through that transport explicitly; never inherit the conductor accidentally. Before a cross-phase
   launch or task-specific effort exception, print `helper-launch: phase=<role> · model=<concrete-model> ·
   effort=<level> · context=<none|all>`.
-- Under a Codex phase, native `context=none|all` maps to `fork_context=false|true`. A plain in-app model override
-  uses the Codex/OpenAI pool.
-- A different provider-prefixed route is a separate
-  `codex exec -m <provider/model> -c model_reasoning_effort=<resolved-effort>` launch. Under a Claude phase, a
+- Under a Codex phase, native `context=none|all` maps to `fork_context=false|true`. Under OpenCodex, **any**
+  in-app model override spends the ChatGPT Codex subscription, even from a routed controller.
+- A different adapter-resolved route is a separate
+  external worker using that adapter's verified launcher, model id, and effort. Under a Claude phase, a
   controlled helper may use a native Agent only when it can express and verify model, effort, and context;
   otherwise use `claude -p --model <model> --effort <resolved-effort>` with task-appropriate tools/permissions.
   Separate processes support `context=none` only. `context=all` with such a route is invalid: stop at preflight
   (or park an unattended run) and never downgrade it silently.
-- Never silently inherit high-end effort. Use `low` for mechanical scans, `medium` for normal helpers, and
-  `high` or above only when the task or user warrants it. Resolve only a level the selected model/CLI supports.
+- Never silently inherit high-end effort. Use an adapter-specific owner preference only after the route is
+  explicit; otherwise use `low` for mechanical scans, `medium` for normal helpers, and `high` or above only
+  when the task or user warrants it. Resolve only a level the selected model/CLI supports.
 - The global Codex `[agents]` effort default may still affect native Codex children launched inside CE. Mega's
   `subagent-*` model/context contract does not govern hidden fan-out unless CE exposes and receives those knobs.
 - Send one complete task and wait. Follow up only with new facts, a correction, or a changed requirement—not
@@ -82,12 +97,12 @@ Phase-role overrides use one grammar:
 
 - `<role>` ∈ `planner | plan-reviewer | builder | code-reviewer`
 - `<cli>` ∈ `claude | codex | gateway`
-- `<model>` — a model id valid for that CLI (`claude-fable-5`, `claude-opus-4-8`, `claude-sonnet-5` … / `gpt-5.5` …).
+- `<model>` — a model id valid for that CLI (`claude-fable-5-1`, `claude-opus-5` … / `gpt-6-astra` …).
   For `gateway`, the **full slug including vendor prefix** (`openai/gpt-5.6-luna`, `anthropic/claude-fable-5`).
 - `<effort>` — reasoning effort (`high`, `medium`, …), optional
 
 Slash-separated, left-anchored. Examples:
-`planner=claude/claude-fable-5  builder=codex/gpt-5.5/high  plan-reviewer=claude/claude-opus-4-8/high`.
+`planner=claude/claude-fable-5-1  builder=codex/gpt-6-astra/high  plan-reviewer=claude/claude-opus-5/high`.
 **No colon forms** (`codex:high` is ambiguous — model or effort?). An invalid role/cli/model → **reject at
 preflight, don't guess.** (A persistent per-project config file is a later addition; until then, inline only.)
 
@@ -95,8 +110,8 @@ The three `subagent-*` companion keys in §2a are a separate flat grammar; they 
 
 - `inherit` means the active phase route.
 - Plain `gpt-*` selects the native Codex/OpenAI pool; unprefixed `claude-*` selects Claude Code.
-- `<provider>/<model>` (`devin/...`, `anthropic/...`, `opencode-go/...`, `vercel-ai-gateway/...`) selects an
-  OpenCodex route through separate `codex exec`.
+- `<provider>/<model>` is adapter-specific syntax. Under OpenCodex it selects a verified external `codex exec`
+  route; another router may use a different identifier or launcher.
 - A literal `vercel-ai-gateway/...` value is itself an explicit opt-in to metered Vercel spend, equivalent to
   saying “via the gateway.” The phase-role spelling `gateway/<vendor>/<model>` is not valid in this flat grammar.
 - `codex/gpt-*` and `claude/claude-*` belong only to the phase-role grammar above and are invalid as
@@ -106,10 +121,10 @@ For `subagent-effort`, Codex accepts `low|medium|high|xhigh|max|ultra` only wher
 level; the installed Claude Code CLIs expose `low|medium|high|xhigh|max`. Reject unsupported values at preflight;
 do not silently choose a neighboring level.
 
-## 4. Defaults resolve to latest + high
+## 4. Defaults resolve through the installed route + high
 
-- **Omitted `<model>` → that CLI's _latest_ model** (Claude → `claude-opus-4-8`; Codex → `gpt-5.5`; update as new
-  models ship). "Use the latest" is the default posture.
+- **Omitted `<model>` → the current default/latest model resolved by the installed `model-routing` skill or
+  host CLI.** Do not hardcode a "latest" id here; if the resolver cannot prove one, ask rather than guess.
 - **Omitted `<effort>` → `high`.**
 - **Omitted reviewer → the opposite CLI of the phase's writer**, latest + high (so cross-model review is automatic
   whenever both CLIs are installed; **solo** only when the other CLI is absent).
@@ -130,8 +145,9 @@ specified explicit roles) resolve latest + high** — tiering advice has to be r
 - **Two named postures for the reviewer knob** (both legitimate — pick consciously): *recommended* — keep the
   reviewer strong and downgrade the builder first; *budget* — the existing dial-the-reviewer-down knob above,
   accepting a weaker independent pass.
-- Worked examples (the normal grammar/NL front-end): `mega-build "builder=claude/claude-sonnet-5"` · "plan with
-  Fable, build with Sonnet" · `mega-auto "<issue>" builder=codex/gpt-5.5-mini plan-reviewer=claude/claude-opus-4-8`.
+- Worked examples (the normal grammar/NL front-end): `mega-build "builder=claude/<resolved-sonnet>"` · "plan
+  with Fable, build with Sonnet" · `mega-auto "<issue>" builder=codex/<resolved-model>
+  plan-reviewer=claude/<resolved-opus>`.
 
 (Usage-limit exhaustion is partly a *spend* problem, not only a waiting problem — a tiered builder stretches the
 same subscription over more runs.)
@@ -171,30 +187,25 @@ latest + high — i.e. today's Fable/Opus review path, unchanged. This preserves
 adversarial reviewer stays on the subscription the user already pays for, and only the builder moves.
 
 **When the local reviewer is also unavailable** (Claude subscription exhausted), do not auto-substitute. Stop,
-say which subscription is out, and let the user restate — e.g. "review with Fable via the gateway" →
-`code-reviewer=gateway/anthropic/claude-fable-5`. Available Anthropic slugs on the gateway include
-`anthropic/claude-fable-5`, `anthropic/claude-opus-5`, `anthropic/claude-opus-4-8`, `anthropic/claude-sonnet-5`.
+say which subscription is out, and let the user restate — e.g. "review with Fable via the gateway." Resolve the
+exact gateway model id, price, and supported effort through `gateway-delegate`; do not copy its catalog here.
+"LunaMax" means the gateway resolver's current Luna route at effort `max`, not a separate model.
 
-Common gateway builder slugs: `openai/gpt-5.6-luna` (cheapest capable, ~$0.20/$1.20 per M — the default
-recommendation), `openai/gpt-5.6-sol`, `openai/gpt-5.6-terra`, `deepseek/deepseek-v4-pro`.
-Effort ladder where supported: `none` < `low` < `medium` < `high` < `xhigh` < `max`. **"LunaMax" means
-`openai/gpt-5.6-luna` at effort `max`** — it is not a separate model.
-
-Resolved roles are **printed once at preflight** (e.g. `planner: claude claude-fable-5/high · plan-reviewer:
-codex gpt-5.5/high · builder: codex gpt-5.5/high · code-reviewer: claude claude-opus-4-8/high`) so every run is
+Resolved roles are **printed once at preflight** (e.g. `planner: claude claude-fable-5-1/high · plan-reviewer:
+codex gpt-6-astra/high · builder: codex gpt-6-astra/high · code-reviewer: claude claude-opus-5/high`) so every run is
 auditable.
 
 ## 5. Natural-language front-end (interpreted at preflight)
 
 Users rarely type the grammar; map plain phrasing onto it, then **print the resolved roles for confirmation**:
 
-- **A model name identifies its CLI:** `fable`/`opus`/`sonnet`/`haiku`/`claude` → `claude`; `codex`/`gpt` → `codex`
-  (a bare model word like "fable" resolves to that CLI's matching model id — "fable" → `claude/claude-fable-5`).
+- **A model name identifies its CLI:** `fable`/`opus`/`sonnet`/`haiku`/`claude` → `claude`; `codex`/`gpt` → `codex`.
+  Resolve a bare family name to the installed route's current model id; do not pin a stale id in this grammar.
 - **The gateway must be said out loud.** Only the explicit phrases "**via the gateway**", "**on the gateway**",
   "**through Vercel**", or the literal `gateway/` grammar select `<cli>=gateway`. A bare model name **never**
-  does — including gateway-only names. If the user says a model you can only reach through the gateway (`luna`,
-  `sol`, `terra`, `deepseek`) **without** naming the gateway, do not guess: ask, or state that you are routing it
-  via the gateway and why. Never silently bill Vercel credits.
+  does. Unqualified Luna/Sol/Terra resolve to the native Codex subscription. Bare DeepSeek has no native
+  subscription route: ask for a provider unless the current work order already resolved one explicitly.
+  Never silently bill Vercel credits.
 - **"LunaMax" = `openai/gpt-5.6-luna` at effort `max`**, not a distinct model. Same for "Luna on max".
 - **Phase verbs pick the role:** "**plan** with X" → `planner`; "**build**/**implement** with X" → `builder`;
   "**review** … with X" → the reviewer of the active phase (plan-review when planning, code-review when building).
@@ -208,17 +219,17 @@ Worked examples (host = Codex unless noted):
 | Said | Resolves to |
 |------|-------------|
 | (nothing) | writer = host, reviewer = opposite CLI, latest/high |
-| "plan this with Fable" | `planner=claude/claude-fable-5` · plan-reviewer → `codex/gpt-5.5/high` |
-| "build it with Codex on high" | `builder=codex/gpt-5.5/high` · code-reviewer → `claude/claude-opus-4-8/high` |
+| "plan this with Fable" | `planner=claude/claude-fable-5-1` · plan-reviewer → `codex/gpt-6-astra/high` |
+| "build it with Codex on high" | `builder=codex/gpt-6-astra/high` · code-reviewer → `claude/claude-opus-5/high` |
 | "plan with Fable, build with Codex" | those two; reviewers auto-default cross-model |
 | "review the build with Sonnet to save tokens" | `code-reviewer=claude/claude-sonnet-5` |
-| "have Fable review the build" | `code-reviewer=claude/claude-fable-5` (allowed; pricier than the Opus default) |
-| "let Opus review the plan" (after Fable planned) | `plan-reviewer=claude/claude-opus-4-8` — same-vendor, not cross-model (your call) |
+| "have Fable review the build" | `code-reviewer=claude/claude-fable-5-1` (allowed; distinct from a non-Fable writer) |
+| "let Opus review the plan" (after Fable planned) | `plan-reviewer=claude/claude-opus-5` — same-vendor, cross-model |
 | "solo — only one model here" | same-model independent reviewer thread |
-| "build with LunaMax via the gateway" | `builder=gateway/openai/gpt-5.6-luna/max` · code-reviewer → `claude/claude-opus-4-8/high` (**local subscription**) |
-| "build with Luna on the gateway, have Fable review" | `builder=gateway/openai/gpt-5.6-luna/high` · `code-reviewer=claude/claude-fable-5` (**local**) |
+| "build with LunaMax via the gateway" | `builder=gateway/<resolved-luna>/max` · code-reviewer → `claude/claude-opus-5/high` (**local subscription**) |
+| "build with Luna on the gateway, have Fable review" | `builder=gateway/<resolved-luna>/high` · `code-reviewer=claude/claude-fable-5-1` (**local**) |
 | "use Fable via the gateway for review too" | `code-reviewer=gateway/anthropic/claude-fable-5` — explicit, so allowed |
-| "build with Luna" *(gateway not named)* | **don't guess** — Luna is gateway-only; ask or state the routing first (§5) |
+| "build with Luna" *(gateway not named)* | `builder=codex/gpt-5.6-luna/high` on the native Codex subscription |
 
 ## 6. `delegate` is retired (roles replace it)
 

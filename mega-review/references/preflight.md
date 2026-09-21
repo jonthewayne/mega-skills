@@ -54,7 +54,8 @@ Per `roles.md`, resolve the run's roles before anything else runs:
   ("plan with Fable", "build with Codex on high", "review the build with Sonnet to save tokens"; the word
   "delegate" resolves to `builder=<the CLI opposite the host>`).
 - **Fill omissions:** writer → host CLI + host default; reviewer → the **opposite CLI of its phase's writer**;
-  omitted model → that CLI's **latest** (`claude-opus-4-8` / `gpt-5.5`); omitted effort → **`high`**.
+  omitted model → the current default/latest resolved by `model-routing` or the host CLI (ask if unprovable);
+  omitted effort → **`high`**.
 - **Resolve the default opposite-provider reviewer before enforcing or printing the final roles.** A lightweight
   binary-presence lookup is enough: `command -v claude`; for Codex, `command -v codex`, then the executable
   `/Applications/ChatGPT.app/Contents/Resources/codex`. Record the exact successful path as `CLAUDE_BIN` or
@@ -67,8 +68,8 @@ Per `roles.md`, resolve the run's roles before anything else runs:
 - **Enforce `reviewer ≠ writer`** (same CLI *and* model) after that resolution — reject with a clear message
   unless the role is the automatic **solo** fallback above.
 - **Print the final resolved roles once** so the run is auditable — e.g. `planner: claude
-  claude-fable-5/high · plan-reviewer: codex gpt-5.5/high · builder: codex gpt-5.5/high · code-reviewer:
-  claude claude-opus-4-8/high`. Show only the roles the skill uses (`mega-plan`: planner + plan-reviewer;
+  claude-fable-5-1/high · plan-reviewer: codex gpt-6-astra/high · builder: codex gpt-6-astra/high · code-reviewer:
+  claude claude-opus-5/high`. Show only the roles the skill uses (`mega-plan`: planner + plan-reviewer;
   `mega-build`/`mega-review`: builder + code-reviewer; `mega-auto`: all four). **`mega-mind` is a PM — it has no
   writer/reviewer roles and skips role resolution entirely** (it carries no `roles.md`).
 - Resolve the independent internal-helper policy from `subagent-model`, `subagent-effort`, and
@@ -102,6 +103,23 @@ executable, model, effort, cwd, sanitized environment/provider config)` — not 
   destructive "test resume" against the worker. A status-only/no-action pass and Claude
   `send_message` need no spawned-provider probe.
 
+### 2a. OpenCodex in-app subagent gate
+
+If the active adapter is OpenCodex and this run may use the in-app Agent/Task surface, run this live guard before
+the first spawn:
+
+```bash
+python3 ~/.codex/skills/model-routing/scripts/check_v1_surface.py
+```
+
+Any nonzero result is a hard preflight stop. The guard verifies saved V1 policy, disk rows, the live router
+catalog, and whether a serving Codex app-server is present and fresh; proxy/daemon clients do not count.
+Repair mode/catalog drift with `ocx v2 mode v1`; reload
+only an idle app-server when the guard names a stale process; rerun the guard before continuing. Run it after
+every OpenCodex update, provider/account change, direct config edit, model selection/catalog sync, and before
+every new Mega run that will use in-app subagents. Self-contained external `codex exec` and `claude -p` helpers
+do not use this encrypted collaboration envelope, so they do not require this gate.
+
 ## 3. compound-engineering installed? (host-native on both)
 
 - **Claude-host:** `claude plugin list | grep -i compound`. If missing → surface (and offer to run):
@@ -130,6 +148,15 @@ Run this section **once per mega run for each spec in `REQUIRED_SPAWNED_LAUNCHES
 environment, executable, model, and effort that will launch the role. Do not cache the result across runs. The
 status command identifies the login/provider method; **only a minimal real inference proves readiness**. Always
 run the inference when the status output is healthy — never treat status alone as proof.
+
+Before selecting a probe, apply the installed factory `model-routing` skill. Plain Codex models use the native
+ChatGPT Codex subscription and the forced `model_provider=openai` probe below. Native Claude subscription roles
+use the sanitized `claude -p` probe. A local-router role uses the active adapter from `model-routing`. Under
+OpenCodex today, that is a minimal real `codex exec -m <provider/model>` call with explicit effort through its
+configured environment, **without** forcing
+`model_provider=openai`, followed by ledger verification. Prism must use its own documented equivalent rather
+than copied OpenCodex paths or evidence. Gateway probing remains explicit opt-in only. Use
+`model-routing/references/exec-workers.md` for the canonical launch and resume shapes.
 
 ```bash
 # Claude — exclude API, cloud-provider, and gateway routes; preserve Claude.ai OAuth/setup-token auth.
