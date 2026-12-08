@@ -15,6 +15,12 @@ never runs until you've shaped the plan and said go. Steering at the gates *is* 
 > (`references/preflight.md`, `references/plan-review-loop.md`, etc.) — read each as the steps below call for it.
 > The skill is self-contained.
 
+## Orchestration owner
+
+Read `references/orchestration-owner.md` first. Standalone mode keeps this skill's current conductor behavior.
+In a validated caller-owned envelope, Prism is the only conductor: return the plan/unit graph, bounded prompts,
+findings, role assignment requests, and typed phase result; do not launch a planner, reviewer, or provider.
+
 ## Modes & arguments
 
 - `mega-plan <description>` — the full gated flow (below).

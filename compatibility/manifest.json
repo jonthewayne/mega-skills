@@ -1,0 +1,28 @@
+{
+  "schema": "prism.workflow-compatibility/v1",
+  "workflow_revision": "2026-08-26.1",
+  "orchestration": {
+    "modes": ["standalone", "caller_owned"],
+    "caller_owned_owner": "prism",
+    "mega_mind_caller_owned": "capability_unavailable"
+  },
+  "dependencies": {
+    "compound-engineering": { "minimum": "3.23.4", "tested": "3.23.4", "recommended": "3.23.4" },
+    "gstack": { "minimum": "1.69.0.0", "tested": "1.69.0.0", "recommended": "1.69.0.0" }
+  },
+  "capabilities": [
+    { "id": "ce.plan", "level": "required", "minimum_version": "3.23.4" },
+    { "id": "browser.headless", "level": "optional", "minimum_version": null }
+  ],
+  "model_aliases": {
+    "frontier_controller": ["gpt-5.6-sol"],
+    "bounded_worker": ["gpt-5.6-luna"]
+  },
+  "computer_use": {
+    "coding_shell": "certified",
+    "browser_headless": "experimental",
+    "browser_authenticated": "degraded",
+    "native_desktop_observe": "unavailable",
+    "native_desktop_input": "unavailable"
+  }
+}

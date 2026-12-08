@@ -2,9 +2,18 @@
 
 The iterate-until-clean code review loop shared by `mega-build` and `mega-review`. The **`builder`** role
 writes/fixes the code (host CLI, or the other CLI when the role resolves that way — see `roles.md`); the
-**`code-reviewer` — always the OPPOSITE CLI of the builder** (see `host-adapter.md`) — reviews
-**plan-compliance** and resumes across rounds until clean. This is the thing neither CE nor gstack does (CE has no
-Codex; gstack's Codex is one-shot).
+**`code-reviewer`** reviews **plan-compliance** and resumes across rounds until clean. Current CE supplies a
+one-pass `ce-code-review` capability and gstack supplies role lenses; this bounded loop remains Mega's convergence
+semantic and composes those capabilities without creating another orchestration loop.
+
+## Ownership boundary
+
+In standalone mode this loop owns the independent reviewer launch, bounded retry/resume cycle, decision audit, and
+adversarial pass. In caller-owned mode Prism owns reviewer launch, retries, cancellation, and serial/parallel
+policy. Mega Skills returns the review work order and typed findings/handoff; it must not launch a nested reviewer,
+reroute the caller's model/harness/funding, or run a second convergence controller. The reviewer is still independent
+of the writer in both modes; the caller's explicit role binding is authoritative, and a missing optional review
+capability is reported as degraded rather than silently replaced.
 
 > **Plan-compliance, not generic review.** The reviewer checks "is every plan step implemented + correct, with
 > passing tests?" against the plan-as-spec — *not* "is this diff broadly good." Scope is **plan-holistic**
@@ -149,8 +158,8 @@ final summary.
 - In-scope findings remain → fix → resume reviewer.
 - **At 5 passes, STOP and ask the user** (interactive; an **unattended** run — `mega-auto` — **parks** per its escalation contract instead of prompting) — you're likely oscillating or hitting a real design gap. Don't grind.
 
-*(Optional, Claude-side: on round 1 you may also run `ce-code-review` in parallel for extra persona coverage.
-Subsequent rounds are the resumed reviewer alone.)*
+*(Optional current-CE lens: on round 1 the standalone host may also run `ce-code-review` for extra persona coverage.
+It is advisory and never replaces this loop. Subsequent rounds are the resumed reviewer alone.)*
 
 ## Decision audit (the loop's final phase — runs once the exit condition is met, before the adversarial pass)
 

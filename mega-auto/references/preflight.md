@@ -123,7 +123,7 @@ Per `roles.md`, resolve the run's roles before anything else runs:
   claude claude-opus-5/high`. Show only the roles the skill uses (`mega-plan`: planner + plan-reviewer;
   `mega-build`/`mega-review`: builder + code-reviewer; `mega-auto`: all four). **`mega-mind` is a PM — it has no
   writer/reviewer roles and skips role resolution entirely** (it carries no `roles.md`).
-- Resolve the independent internal-helper policy from `subagent-model`, `subagent-effort`, and
+- In standalone mode, resolve the independent internal-helper policy from `subagent-model`, `subagent-effort`, and
   `subagent-context` or equivalent natural language. User values win; otherwise use
   **`inherit / medium / none`**. Resolve only an effort supported by the selected model/CLI, then print the
   run-default policy once beside the roles as
@@ -135,14 +135,8 @@ Per `roles.md`, resolve the run's roles before anything else runs:
   A helper chosen dynamically later gets the same proof immediately before launch. A task-specific effort
   exception or cross-phase resolution prints one concrete `helper-launch:` line at launch time. The global Codex
   `[agents]` effort default may affect native Codex children inside CE, but Mega's model/context knobs do not
-  control CE's hidden fan-out unless CE exposes them.
-
-- In standalone mode, resolve and print the controlled-helper run default from `subagent-model`,
-  `subagent-effort`, and `subagent-context`, defaulting to `inherit / medium / none`. Resolve the transport too:
-  native Codex uses `fork_context`; separate `codex exec`/`claude -p` carries model and effort explicitly and
-  permits only `context=none`. Add every known separate helper route to `REQUIRED_SPAWNED_LAUNCHES`; prove a
-  dynamically chosen route immediately before launch. Print `helper-launch:` for cross-phase or per-task
-  exceptions. In caller-owned mode the caller supplies these bindings and Mega does not launch another helper.
+  control CE's hidden fan-out unless CE exposes them. In caller-owned mode the caller supplies these
+  bindings and Mega does not launch another helper.
 
 Then derive `REQUIRED_SPAWNED_LAUNCHES` from the final invocation decisions in `host-adapter.md`. A selected
 transport determines whether a spawned provider is required; each unique capability spec is `(resolved CLI

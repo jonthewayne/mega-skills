@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://prism.local/schemas/caller-owned-workflow-v1.json",
+  "title": "Prism caller-owned Mega Skills workflow",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "owner", "caller_id", "run_id", "workflow_id", "workflow_revision", "role_bindings", "execution_policy"],
+  "properties": {
+    "schema": { "const": "prism.caller-owned-workflow/v1" },
+    "owner": { "const": "prism" },
+    "caller_id": { "type": "string", "minLength": 1 },
+    "run_id": { "type": "string", "minLength": 1 },
+    "workflow_id": { "enum": ["mega-plan", "mega-build", "mega-review", "mega-auto"] },
+    "workflow_revision": { "type": "string", "minLength": 1 },
+    "role_bindings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["role", "harness", "model", "effort", "recipe_revision"],
+        "properties": {
+          "role": { "type": "string", "minLength": 1 },
+          "harness": { "type": "string", "minLength": 1 },
+          "model": { "type": "string", "minLength": 1 },
+          "effort": { "type": ["string", "null"] },
+          "recipe_revision": { "type": ["string", "null"] }
+        }
+      }
+    },
+    "execution_policy": {
+      "oneOf": [
+        { "type": "object", "additionalProperties": false, "required": ["parallelism", "max_workers"], "properties": { "parallelism": { "const": "serial" }, "max_workers": { "const": 1 } } },
+        { "type": "object", "additionalProperties": false, "required": ["parallelism", "max_workers"], "properties": { "parallelism": { "const": "dependency_safe" }, "max_workers": { "type": "integer", "minimum": 1 } } }
+      ]
+    }
+  }
+}

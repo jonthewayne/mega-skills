@@ -1,0 +1,364 @@
+diff --git a/autoplan/SKILL.md b/autoplan/SKILL.md
+index 49db38f..9e2429f 100644
+--- a/autoplan/SKILL.md
++++ b/autoplan/SKILL.md
+@@ -2 +2 @@
+-name: autoplan
++name: gstack-autoplan
+diff --git a/benchmark-models/SKILL.md b/benchmark-models/SKILL.md
+index 9ea455a..32f2e0f 100644
+--- a/benchmark-models/SKILL.md
++++ b/benchmark-models/SKILL.md
+@@ -2 +2 @@
+-name: benchmark-models
++name: gstack-benchmark-models
+diff --git a/benchmark/SKILL.md b/benchmark/SKILL.md
+index 6aacca4..6116d91 100644
+--- a/benchmark/SKILL.md
++++ b/benchmark/SKILL.md
+@@ -2 +2 @@
+-name: benchmark
++name: gstack-benchmark
+diff --git a/browse/SKILL.md b/browse/SKILL.md
+index 26816be..6da423f 100644
+--- a/browse/SKILL.md
++++ b/browse/SKILL.md
+@@ -2 +2 @@
+-name: browse
++name: gstack-browse
+diff --git a/canary/SKILL.md b/canary/SKILL.md
+index b72b993..2f0f9c2 100644
+--- a/canary/SKILL.md
++++ b/canary/SKILL.md
+@@ -2 +2 @@
+-name: canary
++name: gstack-canary
+diff --git a/careful/SKILL.md b/careful/SKILL.md
+index c646c8b..07ebf90 100644
+--- a/careful/SKILL.md
++++ b/careful/SKILL.md
+@@ -2 +2 @@
+-name: careful
++name: gstack-careful
+diff --git a/codex/SKILL.md b/codex/SKILL.md
+index cd40e07..8170864 100644
+--- a/codex/SKILL.md
++++ b/codex/SKILL.md
+@@ -2 +2 @@
+-name: codex
++name: gstack-codex
+diff --git a/context-restore/SKILL.md b/context-restore/SKILL.md
+index 11b95b4..131b7bf 100644
+--- a/context-restore/SKILL.md
++++ b/context-restore/SKILL.md
+@@ -2 +2 @@
+-name: context-restore
++name: gstack-context-restore
+diff --git a/context-save/SKILL.md b/context-save/SKILL.md
+index c135352..a1bceef 100644
+--- a/context-save/SKILL.md
++++ b/context-save/SKILL.md
+@@ -2 +2 @@
+-name: context-save
++name: gstack-context-save
+diff --git a/cso/SKILL.md b/cso/SKILL.md
+index 9843d26..c2f0d45 100644
+--- a/cso/SKILL.md
++++ b/cso/SKILL.md
+@@ -2 +2 @@
+-name: cso
++name: gstack-cso
+diff --git a/design-consultation/SKILL.md b/design-consultation/SKILL.md
+index 2ecca91..9d06fb1 100644
+--- a/design-consultation/SKILL.md
++++ b/design-consultation/SKILL.md
+@@ -2 +2 @@
+-name: design-consultation
++name: gstack-design-consultation
+diff --git a/design-html/SKILL.md b/design-html/SKILL.md
+index 78a0bc9..af0774f 100644
+--- a/design-html/SKILL.md
++++ b/design-html/SKILL.md
+@@ -2 +2 @@
+-name: design-html
++name: gstack-design-html
+diff --git a/design-review/SKILL.md b/design-review/SKILL.md
+index 6aa6272..82c9f7a 100644
+--- a/design-review/SKILL.md
++++ b/design-review/SKILL.md
+@@ -2 +2 @@
+-name: design-review
++name: gstack-design-review
+diff --git a/design-shotgun/SKILL.md b/design-shotgun/SKILL.md
+index 18506be..ac10399 100644
+--- a/design-shotgun/SKILL.md
++++ b/design-shotgun/SKILL.md
+@@ -2 +2 @@
+-name: design-shotgun
++name: gstack-design-shotgun
+diff --git a/devex-review/SKILL.md b/devex-review/SKILL.md
+index 990755b..de12c33 100644
+--- a/devex-review/SKILL.md
++++ b/devex-review/SKILL.md
+@@ -2 +2 @@
+-name: devex-review
++name: gstack-devex-review
+diff --git a/diagram/SKILL.md b/diagram/SKILL.md
+index 345a811..1abc0dc 100644
+--- a/diagram/SKILL.md
++++ b/diagram/SKILL.md
+@@ -2 +2 @@
+-name: diagram
++name: gstack-diagram
+diff --git a/document-generate/SKILL.md b/document-generate/SKILL.md
+index b257ad7..ea66a43 100644
+--- a/document-generate/SKILL.md
++++ b/document-generate/SKILL.md
+@@ -2 +2 @@
+-name: document-generate
++name: gstack-document-generate
+diff --git a/document-release/SKILL.md b/document-release/SKILL.md
+index f6aef20..f967587 100644
+--- a/document-release/SKILL.md
++++ b/document-release/SKILL.md
+@@ -2 +2 @@
+-name: document-release
++name: gstack-document-release
+diff --git a/freeze/SKILL.md b/freeze/SKILL.md
+index d6ba29b..ba2bdf4 100644
+--- a/freeze/SKILL.md
++++ b/freeze/SKILL.md
+@@ -2 +2 @@
+-name: freeze
++name: gstack-freeze
+diff --git a/guard/SKILL.md b/guard/SKILL.md
+index d9ae63d..f5ce6ae 100644
+--- a/guard/SKILL.md
++++ b/guard/SKILL.md
+@@ -2 +2 @@
+-name: guard
++name: gstack-guard
+diff --git a/health/SKILL.md b/health/SKILL.md
+index 9ba9bbb..91f61dd 100644
+--- a/health/SKILL.md
++++ b/health/SKILL.md
+@@ -2 +2 @@
+-name: health
++name: gstack-health
+diff --git a/investigate/SKILL.md b/investigate/SKILL.md
+index 0e27f4d..e532ccd 100644
+--- a/investigate/SKILL.md
++++ b/investigate/SKILL.md
+@@ -2 +2 @@
+-name: investigate
++name: gstack-investigate
+diff --git a/ios-clean/SKILL.md b/ios-clean/SKILL.md
+index d969640..641e875 100644
+--- a/ios-clean/SKILL.md
++++ b/ios-clean/SKILL.md
+@@ -2 +2 @@
+-name: ios-clean
++name: gstack-ios-clean
+diff --git a/ios-design-review/SKILL.md b/ios-design-review/SKILL.md
+index 6a890f2..714bd34 100644
+--- a/ios-design-review/SKILL.md
++++ b/ios-design-review/SKILL.md
+@@ -2 +2 @@
+-name: ios-design-review
++name: gstack-ios-design-review
+diff --git a/ios-fix/SKILL.md b/ios-fix/SKILL.md
+index 464691b..c2efd86 100644
+--- a/ios-fix/SKILL.md
++++ b/ios-fix/SKILL.md
+@@ -2 +2 @@
+-name: ios-fix
++name: gstack-ios-fix
+diff --git a/ios-qa/SKILL.md b/ios-qa/SKILL.md
+index a57421d..93df5c7 100644
+--- a/ios-qa/SKILL.md
++++ b/ios-qa/SKILL.md
+@@ -2 +2 @@
+-name: ios-qa
++name: gstack-ios-qa
+diff --git a/ios-sync/SKILL.md b/ios-sync/SKILL.md
+index a55b2a4..8aa55d0 100644
+--- a/ios-sync/SKILL.md
++++ b/ios-sync/SKILL.md
+@@ -2 +2 @@
+-name: ios-sync
++name: gstack-ios-sync
+diff --git a/land-and-deploy/SKILL.md b/land-and-deploy/SKILL.md
+index f2c3e75..39da25c 100644
+--- a/land-and-deploy/SKILL.md
++++ b/land-and-deploy/SKILL.md
+@@ -2 +2 @@
+-name: land-and-deploy
++name: gstack-land-and-deploy
+diff --git a/landing-report/SKILL.md b/landing-report/SKILL.md
+index 3d33ab3..56c5636 100644
+--- a/landing-report/SKILL.md
++++ b/landing-report/SKILL.md
+@@ -2 +2 @@
+-name: landing-report
++name: gstack-landing-report
+diff --git a/learn/SKILL.md b/learn/SKILL.md
+index 4266c1e..3d8f055 100644
+--- a/learn/SKILL.md
++++ b/learn/SKILL.md
+@@ -2 +2 @@
+-name: learn
++name: gstack-learn
+diff --git a/make-pdf/SKILL.md b/make-pdf/SKILL.md
+index 832c24a..2f78bf5 100644
+--- a/make-pdf/SKILL.md
++++ b/make-pdf/SKILL.md
+@@ -2 +2 @@
+-name: make-pdf
++name: gstack-make-pdf
+diff --git a/office-hours/SKILL.md b/office-hours/SKILL.md
+index b02ec8f..3424b4c 100644
+--- a/office-hours/SKILL.md
++++ b/office-hours/SKILL.md
+@@ -2 +2 @@
+-name: office-hours
++name: gstack-office-hours
+diff --git a/open-gstack-browser/SKILL.md b/open-gstack-browser/SKILL.md
+index 09ed561..ca8d7f2 100644
+--- a/open-gstack-browser/SKILL.md
++++ b/open-gstack-browser/SKILL.md
+@@ -2 +2 @@
+-name: open-gstack-browser
++name: gstack-open-gstack-browser
+diff --git a/pair-agent/SKILL.md b/pair-agent/SKILL.md
+index b6e1920..1f7bfd4 100644
+--- a/pair-agent/SKILL.md
++++ b/pair-agent/SKILL.md
+@@ -2 +2 @@
+-name: pair-agent
++name: gstack-pair-agent
+diff --git a/plan-ceo-review/SKILL.md b/plan-ceo-review/SKILL.md
+index 126c928..3b9035a 100644
+--- a/plan-ceo-review/SKILL.md
++++ b/plan-ceo-review/SKILL.md
+@@ -2 +2 @@
+-name: plan-ceo-review
++name: gstack-plan-ceo-review
+diff --git a/plan-design-review/SKILL.md b/plan-design-review/SKILL.md
+index baaba95..a11f4fb 100644
+--- a/plan-design-review/SKILL.md
++++ b/plan-design-review/SKILL.md
+@@ -2 +2 @@
+-name: plan-design-review
++name: gstack-plan-design-review
+diff --git a/plan-devex-review/SKILL.md b/plan-devex-review/SKILL.md
+index 3492fd5..2301449 100644
+--- a/plan-devex-review/SKILL.md
++++ b/plan-devex-review/SKILL.md
+@@ -2 +2 @@
+-name: plan-devex-review
++name: gstack-plan-devex-review
+diff --git a/plan-eng-review/SKILL.md b/plan-eng-review/SKILL.md
+index 5a20a22..bd27c31 100644
+--- a/plan-eng-review/SKILL.md
++++ b/plan-eng-review/SKILL.md
+@@ -2 +2 @@
+-name: plan-eng-review
++name: gstack-plan-eng-review
+diff --git a/plan-tune/SKILL.md b/plan-tune/SKILL.md
+index ecd2c8d..27b2d42 100644
+--- a/plan-tune/SKILL.md
++++ b/plan-tune/SKILL.md
+@@ -2 +2 @@
+-name: plan-tune
++name: gstack-plan-tune
+diff --git a/qa-only/SKILL.md b/qa-only/SKILL.md
+index ec2cea4..be7cb25 100644
+--- a/qa-only/SKILL.md
++++ b/qa-only/SKILL.md
+@@ -2 +2 @@
+-name: qa-only
++name: gstack-qa-only
+diff --git a/qa/SKILL.md b/qa/SKILL.md
+index 4108212..9ef401e 100644
+--- a/qa/SKILL.md
++++ b/qa/SKILL.md
+@@ -2 +2 @@
+-name: qa
++name: gstack-qa
+diff --git a/retro/SKILL.md b/retro/SKILL.md
+index cb65e98..6fbc834 100644
+--- a/retro/SKILL.md
++++ b/retro/SKILL.md
+@@ -2 +2 @@
+-name: retro
++name: gstack-retro
+diff --git a/review/SKILL.md b/review/SKILL.md
+index 9ce97c0..97b2cea 100644
+--- a/review/SKILL.md
++++ b/review/SKILL.md
+@@ -2 +2 @@
+-name: review
++name: gstack-review
+diff --git a/scrape/SKILL.md b/scrape/SKILL.md
+index 54e1187..302f4c4 100644
+--- a/scrape/SKILL.md
++++ b/scrape/SKILL.md
+@@ -2 +2 @@
+-name: scrape
++name: gstack-scrape
+diff --git a/setup-browser-cookies/SKILL.md b/setup-browser-cookies/SKILL.md
+index 53f24d0..a16720e 100644
+--- a/setup-browser-cookies/SKILL.md
++++ b/setup-browser-cookies/SKILL.md
+@@ -2 +2 @@
+-name: setup-browser-cookies
++name: gstack-setup-browser-cookies
+diff --git a/setup-deploy/SKILL.md b/setup-deploy/SKILL.md
+index 9765c37..ad9b9af 100644
+--- a/setup-deploy/SKILL.md
++++ b/setup-deploy/SKILL.md
+@@ -2 +2 @@
+-name: setup-deploy
++name: gstack-setup-deploy
+diff --git a/setup-gbrain/SKILL.md b/setup-gbrain/SKILL.md
+index e6a0417..3bd6503 100644
+--- a/setup-gbrain/SKILL.md
++++ b/setup-gbrain/SKILL.md
+@@ -2 +2 @@
+-name: setup-gbrain
++name: gstack-setup-gbrain
+diff --git a/ship/SKILL.md b/ship/SKILL.md
+index a8ebb77..f64f815 100644
+--- a/ship/SKILL.md
++++ b/ship/SKILL.md
+@@ -2 +2 @@
+-name: ship
++name: gstack-ship
+diff --git a/skillify/SKILL.md b/skillify/SKILL.md
+index c3db38b..500e148 100644
+--- a/skillify/SKILL.md
++++ b/skillify/SKILL.md
+@@ -2 +2 @@
+-name: skillify
++name: gstack-skillify
+diff --git a/spec/SKILL.md b/spec/SKILL.md
+index 89198cb..2113d54 100644
+--- a/spec/SKILL.md
++++ b/spec/SKILL.md
+@@ -2 +2 @@
+-name: spec
++name: gstack-spec
+diff --git a/sync-gbrain/SKILL.md b/sync-gbrain/SKILL.md
+index eba49d4..f2d3eb3 100644
+--- a/sync-gbrain/SKILL.md
++++ b/sync-gbrain/SKILL.md
+@@ -2 +2 @@
+-name: sync-gbrain
++name: gstack-sync-gbrain
+diff --git a/unfreeze/SKILL.md b/unfreeze/SKILL.md
+index a07f1cf..02bc10e 100644
+--- a/unfreeze/SKILL.md
++++ b/unfreeze/SKILL.md
+@@ -2 +2 @@
+-name: unfreeze
++name: gstack-unfreeze

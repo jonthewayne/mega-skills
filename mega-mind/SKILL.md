@@ -22,6 +22,12 @@ are present, and you can *see* it run.
 > `pm-loop.md` (the PM engine — the only mega-mind-specific one), plus the shared `preflight.md`,
 > `plan-selection.md`, and `host-adapter.md` (carried by all four skills). Self-contained.
 
+## Orchestration owner
+
+Read `references/orchestration-owner.md` first. `mega-mind` is standalone-only. If invoked with a
+`prism.caller-owned-workflow/v1` envelope, return a typed `capability_unavailable` handoff explaining that Prism
+already owns supervision, then stop. Never create a second PM/controller beside Prism.
+
 ## What it is (and isn't)
 
 - **It IS** a supervisor thread: scope to a project → discover that project's worker sessions → read their

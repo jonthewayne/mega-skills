@@ -1,5 +1,57 @@
 # Codex-as-driver validation checklist
 
+## 2026-08-26 execution baseline
+
+- Codex Compound Engineering cache: `3.23.4`.
+- Active Claude Compound Engineering plugin: `3.20.0`.
+- Live gstack checkout: `1.58.1.0`; upgrade target: `1.69.0.0`.
+- The gstack checkout contains exactly 52 tracked, one-line skill-name prefix
+  edits and zero untracked files. The audited binary-patch SHA-256 is
+  `0f81b9f28ad4610d47c99ce3c7e9b6d10eaa1122b4f0b74fc13e0a98bb63d556`.
+- Before upgrading, re-prove that every hunk only changes line 2 from
+  `name: <skill>` to `name: gstack-<skill>`, write an inventory and binary
+  patch outside the checkout, and abort on any count, hash, status, or hunk
+  drift. Never use reset, force checkout, or broad cleanup to preserve it.
+
+This baseline is evidence, not a permanent compatibility contract. The
+machine-readable manifest and capability probes added by the current Prism
+convergence plan become authoritative after they land.
+
+## U2 workflow-compatibility contract
+
+The compatibility layer keeps one canonical reference inventory in
+`shared/references/`. Installable skill trees retain deterministic, self-contained
+copies under their own `references/` directories, so an installed skill never
+depends on the source checkout being present. `scripts/sync-references` is the
+only generator and `--check` is a read-only parity check. Missing, extra, drifted,
+or unresolved references fail closed; generated files are never silently deleted.
+
+Preflight evidence uses `mega-skills.preflight-cache/v2`. A record is valid only
+when its host/architecture, exact workflow revision and manifest byte fingerprint,
+dependency revisions and fingerprint, probe timestamps, and selected capability
+or provider evidence still match. Capability/provider records carry a typed state,
+version, fingerprint, and probe time. Changing a selected dependency, manifest,
+capability, provider, or stale evidence invalidates only what must be re-probed.
+Provider probes are demand-driven: unused providers are not inspected and never
+prompt for authentication. Credentials, prompts, transcripts, full paths, and
+provider responses do not enter the cache.
+
+The standard-library structural suite covers canonical/generated parity, repair
+and drift detection, manifest/protocol fixtures, cache invalidation, and the
+demand-driven provider boundary. Run the complete credential-free gate with one
+command:
+
+```text
+scripts/check-compatibility
+```
+
+For an individual read-only reference check or focused test run:
+
+```text
+scripts/sync-references --check
+python3 -m unittest discover -s tests -p 'test_*.py'
+```
+
 A step-by-step shakedown of the mega-skills pack **and** the Codex-as-driver approach — ordered cheapest →
 riskiest so you fail fast. Nothing here has been run end-to-end under a Codex host yet (all authored + cross-model
 reviewed; the writer adapter + loop CAS were CLI-dogfooded only). Start at Phase 0 → 1; if the cross-model
@@ -252,3 +304,11 @@ surfacing test, and the mega-mind rate-limit-waiting test); 2026-07-24 (adopted 
 added demand-driven spawned-provider auth regression cases). See the mega-skills README (loop + scheduler table,
 roles), `mega-auto/references/setup.md`, `board-adapters.md`, `loop-runbook.md`, `host-adapter.md` (invocation
 decision), and `mega-mind/references/pm-loop.md` (rate-limited state)._
+
+## Prism 2026-08-26 dependency-upgrade evidence
+
+The durable, secrets-free rollback record for the gstack 1.69.0.0 and Claude
+Compound Engineering 3.23.4 upgrade is checked in under
+`docs/recovery/prism-2026-08-26/`. Do not replace those artifacts with `/tmp`
+paths: the recovery proof must survive a reboot. The directory README records
+the exact contents and privacy boundary.

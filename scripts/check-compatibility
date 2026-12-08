@@ -1,0 +1,418 @@
+#!/usr/bin/env python3
+"""Validate the Mega Skills compatibility contract without third-party packages.
+
+This is the credential-free, single-command gate for U2.  It checks the manifest,
+protocol fixtures, canonical/generated references, cache evidence semantics, and the
+structural regression suite.  It deliberately never runs a provider, reads auth
+state, or inspects a user's session store.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import importlib.util
+from importlib.machinery import SourceFileLoader
+import json
+import re
+import subprocess
+import sys
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
+
+
+CACHE_SCHEMA = "mega-skills.preflight-cache/v2"
+CACHE_MAX_AGE = timedelta(days=7)
+CAPABILITY_STATES = {"unavailable", "degraded", "experimental", "certified"}
+COMPUTER_USE_CAPABILITIES = {
+    "coding_shell",
+    "browser_headless",
+    "browser_authenticated",
+    "native_desktop_observe",
+    "native_desktop_input",
+}
+
+
+def load_sync_module(root: Path):
+    script = root / "scripts" / "sync-references"
+    loader = SourceFileLoader("mega_sync_references", str(script))
+    spec = importlib.util.spec_from_loader(loader.name, loader)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"cannot load {script}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def canonical_json(value: Any) -> bytes:
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("utf-8")
+
+
+def sha256_bytes(value: bytes) -> str:
+    return "sha256:" + hashlib.sha256(value).hexdigest()
+
+
+def sha256_json(value: Any) -> str:
+    return sha256_bytes(canonical_json(value))
+
+
+def parse_version(value: Any) -> Optional[Tuple[int, ...]]:
+    if not isinstance(value, str):
+        return None
+    match = re.match(r"^(\d+(?:\.\d+)*)(?:[-+].*)?$", value.strip())
+    if not match:
+        return None
+    return tuple(int(part) for part in match.group(1).split("."))
+
+
+def version_at_least(observed: str, minimum: Optional[str]) -> bool:
+    if minimum is None:
+        return True
+    observed_parts = parse_version(observed)
+    minimum_parts = parse_version(minimum)
+    if observed_parts is None or minimum_parts is None:
+        return observed == minimum
+    length = max(len(observed_parts), len(minimum_parts))
+    return observed_parts + (0,) * (length - len(observed_parts)) >= minimum_parts + (0,) * (length - len(minimum_parts))
+
+
+def dependency_status(observed: str, requirement: Mapping[str, Any]) -> str:
+    """Return certified, above-tested, below-minimum, or invalid."""
+
+    observed_parts = parse_version(observed)
+    minimum = requirement.get("minimum")
+    tested = requirement.get("tested")
+    if observed_parts is None or parse_version(minimum) is None or parse_version(tested) is None:
+        return "invalid"
+    if not version_at_least(observed, minimum):
+        return "below-minimum"
+    if parse_version(observed) > parse_version(tested):
+        return "above-tested"
+    return "certified"
+
+
+def parse_probe_time(value: Any) -> Optional[datetime]:
+    if not isinstance(value, str):
+        return None
+    try:
+        if value.endswith("Z"):
+            return datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+        return datetime.strptime(value, "%Y-%m-%dT%H:%M:%S%z").astimezone(timezone.utc)
+    except ValueError:
+        return None
+
+
+def validate_manifest(path: Path) -> List[str]:
+    errors: List[str] = []
+    try:
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        return [f"manifest unreadable: {error}"]
+    if not isinstance(manifest, dict):
+        return ["manifest must be an object"]
+    if manifest.get("schema") != "prism.workflow-compatibility/v1":
+        errors.append("manifest schema must be prism.workflow-compatibility/v1")
+    if not isinstance(manifest.get("workflow_revision"), str) or not manifest["workflow_revision"]:
+        errors.append("manifest workflow_revision must be non-empty")
+
+    dependencies = manifest.get("dependencies")
+    if not isinstance(dependencies, dict) or not dependencies:
+        errors.append("manifest dependencies must be a non-empty object")
+    else:
+        for name, requirement in dependencies.items():
+            if not isinstance(requirement, dict):
+                errors.append(f"dependency {name} must be an object")
+                continue
+            for field in ("minimum", "tested", "recommended"):
+                if parse_version(requirement.get(field)) is None:
+                    errors.append(f"dependency {name}.{field} must be numeric dotted version")
+            if all(parse_version(requirement.get(field)) is not None for field in ("minimum", "tested", "recommended")):
+                if parse_version(requirement["minimum"]) > parse_version(requirement["tested"]):
+                    errors.append(f"dependency {name} minimum is above tested")
+                if parse_version(requirement["tested"]) > parse_version(requirement["recommended"]):
+                    errors.append(f"dependency {name} tested is above recommended")
+
+    capabilities = manifest.get("capabilities")
+    capability_ids = set()
+    if not isinstance(capabilities, list):
+        errors.append("manifest capabilities must be an array")
+    else:
+        for capability in capabilities:
+            if not isinstance(capability, dict):
+                errors.append("manifest capability entries must be objects")
+                continue
+            capability_id = capability.get("id")
+            if not isinstance(capability_id, str) or not capability_id:
+                errors.append("manifest capability id must be non-empty")
+            elif capability_id in capability_ids:
+                errors.append(f"duplicate manifest capability: {capability_id}")
+            else:
+                capability_ids.add(capability_id)
+            if capability.get("level") not in {"required", "optional"}:
+                errors.append(f"capability {capability_id} level must be required or optional")
+            minimum = capability.get("minimum_version")
+            if minimum is not None and parse_version(minimum) is None:
+                errors.append(f"capability {capability_id} minimum_version is invalid")
+
+    aliases = manifest.get("model_aliases")
+    if not isinstance(aliases, dict) or not aliases:
+        errors.append("manifest model_aliases must be a non-empty object")
+    else:
+        for alias, models in aliases.items():
+            if not isinstance(alias, str) or not isinstance(models, list) or not models or not all(isinstance(model, str) and model for model in models):
+                errors.append(f"model alias {alias!r} must name one or more models")
+
+    computer_use = manifest.get("computer_use")
+    if not isinstance(computer_use, dict):
+        errors.append("manifest computer_use must be an object")
+    else:
+        for key in COMPUTER_USE_CAPABILITIES:
+            state = computer_use.get(key)
+            if state not in CAPABILITY_STATES:
+                errors.append(f"computer_use.{key} must use a typed capability state")
+        unknown = set(computer_use) - COMPUTER_USE_CAPABILITIES
+        errors.extend(f"unknown computer-use capability: {key}" for key in sorted(unknown))
+    return errors
+
+
+def _entry_shape(entry: Any, label: str) -> List[str]:
+    errors: List[str] = []
+    if not isinstance(entry, dict):
+        return [f"{label} must be an object"]
+    for field in ("state", "version", "fingerprint", "probe_time"):
+        if field not in entry:
+            errors.append(f"{label} missing {field}")
+    if entry.get("state") not in CAPABILITY_STATES:
+        errors.append(f"{label}.state is invalid")
+    if not isinstance(entry.get("version"), (str, type(None))):
+        errors.append(f"{label}.version must be a string or null")
+    if not isinstance(entry.get("fingerprint"), str) or not entry.get("fingerprint"):
+        errors.append(f"{label}.fingerprint must be non-empty")
+    if parse_probe_time(entry.get("probe_time")) is None:
+        errors.append(f"{label}.probe_time must be an RFC3339 UTC timestamp")
+    return errors
+
+
+def cache_reasons(
+    cache: Mapping[str, Any],
+    manifest: Mapping[str, Any],
+    manifest_fingerprint: str,
+    observed_dependencies: Optional[Mapping[str, str]] = None,
+    requested_capabilities: Iterable[str] = (),
+    requested_providers: Iterable[str] = (),
+    expected_hostname: Optional[str] = None,
+    expected_arch: Optional[str] = None,
+    now: Optional[datetime] = None,
+    capability_fingerprints: Optional[Mapping[str, str]] = None,
+    provider_fingerprints: Optional[Mapping[str, str]] = None,
+) -> List[str]:
+    """Return deterministic invalidation reasons for selected evidence only."""
+
+    reasons: List[str] = []
+    # Normalize once so callers may safely provide generators without changing
+    # the demand-driven selection semantics while this function inspects them.
+    requested_capabilities = list(requested_capabilities)
+    requested_providers = list(requested_providers)
+    now = now or datetime.now(timezone.utc)
+    if cache.get("schema") != CACHE_SCHEMA:
+        reasons.append("cache:schema")
+    if expected_hostname is not None and cache.get("hostname") != expected_hostname:
+        reasons.append("cache:hostname")
+    if expected_arch is not None and cache.get("arch") != expected_arch:
+        reasons.append("cache:arch")
+    if cache.get("manifest_revision") != manifest.get("workflow_revision"):
+        reasons.append("cache:manifest_revision")
+    if cache.get("manifest_fingerprint") != manifest_fingerprint:
+        reasons.append("cache:manifest_fingerprint")
+
+    expected_dependencies = dict(observed_dependencies or {
+        name: requirement.get("tested") for name, requirement in manifest.get("dependencies", {}).items()
+    })
+    if cache.get("dependency_revision") != expected_dependencies:
+        reasons.append("cache:dependency_revision")
+    if cache.get("dependency_fingerprint") != sha256_json(expected_dependencies):
+        reasons.append("cache:dependency_fingerprint")
+
+    top_probe = parse_probe_time(cache.get("probe_time"))
+    if top_probe is None:
+        reasons.append("cache:probe_time")
+    elif top_probe > now or now - top_probe > CACHE_MAX_AGE:
+        reasons.append("cache:probe_time")
+
+    capability_map = cache.get("capabilities")
+    if not isinstance(capability_map, dict):
+        capability_map = {}
+        if requested_capabilities:
+            reasons.append("cache:capabilities")
+    requirements = {
+        requirement.get("id"): requirement
+        for requirement in manifest.get("capabilities", [])
+        if isinstance(requirement, dict)
+    }
+    for capability_id in requested_capabilities:
+        entry = capability_map.get(capability_id)
+        if entry is None:
+            reasons.append(f"capability:{capability_id}:missing")
+            continue
+        reasons.extend(_entry_shape(entry, f"capability:{capability_id}"))
+        requirement = requirements.get(capability_id)
+        if requirement and requirement.get("minimum_version") is not None and entry.get("version") is not None:
+            if not version_at_least(entry["version"], requirement["minimum_version"]):
+                reasons.append(f"capability:{capability_id}:below-minimum")
+        elif requirement and requirement.get("minimum_version") is not None:
+            reasons.append(f"capability:{capability_id}:version")
+        if capability_fingerprints and capability_id in capability_fingerprints and entry.get("fingerprint") != capability_fingerprints[capability_id]:
+            reasons.append(f"capability:{capability_id}:fingerprint")
+        entry_probe = parse_probe_time(entry.get("probe_time"))
+        if entry_probe is None or entry_probe > now or now - entry_probe > CACHE_MAX_AGE:
+            reasons.append(f"capability:{capability_id}:probe_time")
+
+    provider_map = cache.get("providers")
+    if not isinstance(provider_map, dict):
+        provider_map = {}
+    # Provider entries not selected here are intentionally never inspected.  This is
+    # the demand-driven auth/probe boundary.
+    for provider in requested_providers:
+        entry = provider_map.get(provider)
+        if entry is None:
+            reasons.append(f"provider:{provider}:missing")
+            continue
+        reasons.extend(_entry_shape(entry, f"provider:{provider}"))
+        if provider_fingerprints and provider in provider_fingerprints and entry.get("fingerprint") != provider_fingerprints[provider]:
+            reasons.append(f"provider:{provider}:fingerprint")
+        entry_probe = parse_probe_time(entry.get("probe_time"))
+        if entry_probe is None or entry_probe > now or now - entry_probe > CACHE_MAX_AGE:
+            reasons.append(f"provider:{provider}:probe_time")
+    return sorted(set(reasons))
+
+
+def selected_probe_keys(selected_providers: Iterable[str], known_providers: Iterable[str]) -> List[str]:
+    """Return only selected providers; unused providers must not be probed."""
+
+    known = set(known_providers)
+    return sorted({provider for provider in selected_providers if provider in known})
+
+
+def validate_protocol_files(root: Path) -> List[str]:
+    errors: List[str] = []
+    schema_expectations = {
+        root / "shared/protocol/caller-owned.schema.json": "prism.caller-owned-workflow/v1",
+        root / "shared/protocol/workflow-result.schema.json": "prism.workflow-result/v1",
+    }
+    parsed: Dict[Path, Any] = {}
+    for path, schema_id in schema_expectations.items():
+        try:
+            value = json.loads(path.read_text(encoding="utf-8"))
+            parsed[path] = value
+        except (OSError, ValueError) as error:
+            errors.append(f"protocol schema unreadable {path.relative_to(root)}: {error}")
+            continue
+        if not isinstance(value, dict) or value.get("type") != "object":
+            errors.append(f"protocol schema must be an object schema: {path.relative_to(root)}")
+        if path.name.startswith("caller"):
+            owner = value.get("properties", {}).get("owner", {}).get("const")
+            if owner != "prism":
+                errors.append("caller-owned schema must have exactly one Prism owner")
+        if value.get("properties", {}).get("schema", {}).get("const") != schema_id:
+            errors.append(f"protocol schema const mismatch: {path.relative_to(root)}")
+
+    manifest_path = root / "compatibility/manifest.json"
+    fixture_path = root / "tests/fixtures/compatibility-manifest.json"
+    try:
+        if json.loads(manifest_path.read_text(encoding="utf-8")) != json.loads(fixture_path.read_text(encoding="utf-8")):
+            errors.append("compatibility manifest fixture differs from manifest")
+    except (OSError, ValueError) as error:
+        errors.append(f"compatibility manifest fixture unreadable: {error}")
+
+    for filename in ("caller-owned.json", "workflow-result.json"):
+        path = root / "tests/fixtures" / filename
+        try:
+            fixture = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as error:
+            errors.append(f"fixture unreadable {path.relative_to(root)}: {error}")
+            continue
+        if not isinstance(fixture, dict):
+            errors.append(f"fixture must be an object: {path.relative_to(root)}")
+            continue
+        if filename == "caller-owned.json":
+            if fixture.get("owner") != "prism":
+                errors.append("caller-owned fixture must have Prism as its sole owner")
+            roles = [binding.get("role") for binding in fixture.get("role_bindings", []) if isinstance(binding, dict)]
+            if len(roles) != len(set(roles)):
+                errors.append("caller-owned fixture has duplicate role bindings")
+            policy = fixture.get("execution_policy", {})
+            if policy.get("parallelism") == "serial" and policy.get("max_workers") != 1:
+                errors.append("serial caller-owned fixture must use one worker")
+        else:
+            handoff = fixture.get("handoff", {})
+            if handoff.get("disposition") == "capability_unavailable" and not handoff.get("missing_capability"):
+                errors.append("capability-unavailable fixture must name the missing capability")
+            if handoff.get("disposition") == "capability_unavailable" and not handoff.get("remaining_steps"):
+                errors.append("capability-unavailable fixture must include remaining steps")
+    return errors
+
+
+def check_cache_fixture(root: Path) -> List[str]:
+    errors: List[str] = []
+    manifest_path = root / "compatibility/manifest.json"
+    cache_path = root / "tests/fixtures/preflight-cache.json"
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        cache = json.loads(cache_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        return [f"cache fixture unreadable: {error}"]
+    fingerprint = sha256_bytes(manifest_path.read_bytes())
+    probe = parse_probe_time(cache.get("probe_time"))
+    if probe is None:
+        return ["cache fixture has no valid probe time"]
+    reasons = cache_reasons(
+        cache,
+        manifest,
+        fingerprint,
+        expected_hostname=cache.get("hostname"),
+        expected_arch=cache.get("arch"),
+        requested_capabilities=["ce.plan"],
+        requested_providers=["claude"],
+        now=probe + timedelta(days=1),
+    )
+    if reasons:
+        errors.append("fresh cache fixture invalidated: " + ", ".join(reasons))
+    return errors
+
+
+def run_tests(root: Path) -> int:
+    command = [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-p", "test_*.py"]
+    completed = subprocess.run(command, cwd=str(root))
+    return completed.returncode
+
+
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", type=Path, help="Mega Skills repository root (defaults to this script's root)")
+    parser.add_argument("--skip-tests", action="store_true", help="skip the standard-library structural suite")
+    args = parser.parse_args(argv)
+    root = (args.root or Path(__file__).resolve().parent.parent).resolve()
+    errors: List[str] = []
+    try:
+        sync_module = load_sync_module(root)
+        errors.extend(sync_module.layout_errors(root))
+        errors.extend(validate_manifest(root / "compatibility/manifest.json"))
+        errors.extend(validate_protocol_files(root))
+        errors.extend(check_cache_fixture(root))
+    except (OSError, ValueError, RuntimeError) as error:
+        errors.append(str(error))
+    if errors:
+        for error in sorted(set(errors)):
+            print(f"ERROR {error}", file=sys.stderr)
+        return 1
+    if not args.skip_tests:
+        result = run_tests(root)
+        if result != 0:
+            return result
+    print("OK compatibility: manifest, protocol fixtures, references, cache contract, and installable trees validated")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

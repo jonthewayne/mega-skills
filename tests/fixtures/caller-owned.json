@@ -1,0 +1,8 @@
+{
+  "schema": "prism.caller-owned-workflow/v1", "owner": "prism", "caller_id": "prism-local", "run_id": "run-golden", "workflow_id": "mega-build", "workflow_revision": "2026-08-26.1",
+  "role_bindings": [
+    { "role": "controller", "harness": "codex", "model": "gpt-5.6-sol", "effort": "medium", "recipe_revision": "controller-v1" },
+    { "role": "worker", "harness": "codex", "model": "gpt-5.6-luna", "effort": "max", "recipe_revision": "worker-v1" }
+  ],
+  "execution_policy": { "parallelism": "dependency_safe", "max_workers": 3 }
+}

@@ -1,0 +1,15 @@
+{
+  "version": 2,
+  "plugins": {
+    "compound-engineering@compound-engineering-plugin": [
+      {
+        "scope": "user",
+        "installPath": "/Users/starborn/.claude/plugins/cache/compound-engineering-plugin/compound-engineering/3.20.0",
+        "version": "3.20.0",
+        "installedAt": "2026-07-23T23:43:00.586Z",
+        "lastUpdated": "2026-07-23T23:43:00.586Z",
+        "gitCommitSha": "b7a09f4035c33ba006939593f89c5e4e304f0201"
+      }
+    ]
+  }
+}
