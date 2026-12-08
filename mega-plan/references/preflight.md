@@ -12,78 +12,29 @@ skip the corresponding probes per the stability tiers below. If it doesn't exist
 run the full preflight and **write it** (create the dir). After any run, write back changes.
 
 ```json
-{
-  "schema": "mega-skills.preflight-cache/v2",
-  "hostname": "mighteous",
-  "arch": "x86_64",
-  "probe_time": "2026-08-26T19:00:00Z",
-  "manifest_revision": "2026-08-26.1",
-  "manifest_fingerprint": "sha256:<compatibility-manifest-bytes>",
-  "dependency_revision": {
-    "compound-engineering": "3.23.4",
-    "gstack": "1.69.0.0"
-  },
-  "dependency_fingerprint": "sha256:<canonical-dependency-record>",
-  "capabilities": {
-    "ce.plan": {
-      "state": "certified", "version": "3.23.4",
-      "fingerprint": "sha256:<ce-package-and-entrypoint>",
-      "probe_time": "2026-08-26T19:00:00Z"
-    },
-    "browser.headless": {
-      "state": "experimental", "version": null,
-      "fingerprint": "sha256:<browser-runtime>",
-      "probe_time": "2026-08-26T19:00:00Z"
-    }
-  },
-  "providers": {},
-  "notes": "Intel: native in-Chrome host apps are unavailable; agent-browser is the browser evidence path."
-}
+{ "hostname": "mighteous", "arch": "x86_64", "updated": "2026-07-23",
+  "permanent": { "inChromePossible": false, "gstackBrowseRuns": false },
+  "semiStable": { "cePluginClaude": true, "cePluginCodex": true, "gstackSkills": true,
+                   "playwrightChromium": true,
+                   "autoCompaction": { "claudeWindow": 250000, "claudePct": 60,
+                                       "codexLimit": 150000 } },
+  "notes": "Intel: in-Chrome host apps can never run; gstack browse is an arm64 binary (bad CPU type). Browser evidence path = Playwright (chromium pre-pulled, probe-verified)." }
 ```
 
-### Cache contract and invalidation
-
-The cache is a **v2 evidence record**, not a bag of booleans. Every write must include
-the schema, host identity, `probe_time`, the exact compatibility-manifest revision and
-byte fingerprint, detected dependency revisions, a fingerprint of those dependency
-records, and the capability records that were actually probed. A capability record has
-`state` (`unavailable`, `degraded`, `experimental`, or `certified`), observed version,
-fingerprint, and its own probe time. Provider records use the same shape and are created
-only when a selected role or transport requires that provider.
-
-Before trusting a cached result, compare the manifest revision **and** fingerprint,
-dependency revisions **and** fingerprint, host identity, and cache age. Reprobe the
-selected capability when its entry is missing, below the manifest minimum, above the
-tested version, has a changed fingerprint/state, or is older than the adopted
-seven-day semi-stable window. An observed version above the tested version is a
-warning—not a silent certification—and should be recorded for later compatibility
-work. A packaged CE cache that is git-dirty is still fingerprinted by its installed
-bytes and status; it is not assumed to be equivalent to a clean release.
-
-Provider probes are demand-driven: if no resolved role uses a provider, do not inspect
-its binary, credentials, quota, or cache entry. If a provider is selected, probe it
-immediately before the exact launch and persist the result under its provider key.
-This keeps unused providers out of both logs and auth prompts. A manifest/dependency/
-capability drift invalidates only the affected cached evidence, while a changed host
-or global probe time invalidates the record as a whole.
-
-The old `updated`, `permanent`, and `semiStable` fields are v1 and must not be trusted
-as v2 evidence. On first read, retain them only as migration input, run the required
-probes, and write a complete v2 record. Cache files contain no credentials, prompts,
-transcripts, full paths, or provider responses.
-
-**Stability tiers in v2:**
-- **Host facts** such as architecture may be reused only while hostname, host identity, manifest/dependency
-  fingerprints, and the relevant capability record still match. Store them as normal evidence, not a
-  `permanent` boolean.
-- **Semi-stable capabilities** such as CE, gstack, browser runtime, and auto-compaction may be reused for seven
-  days from that capability's own `probe_time`; then re-probe on the next relevant run.
-- **Volatile capabilities** are always live-checked when relevant: host/controller mode, required spawned
-  providers, current browser connection, notifications, and permission posture.
+**Stability tiers:**
+- **`permanent`** — facts of the machine; **never re-probe** while the file exists: CPU arch,
+  whether in-Chrome is even *possible* (Apple-Silicon-only host apps → permanently false on Intel),
+  whether the gstack `browse` binary runs on this arch (§7).
+- **`semiStable`** — trust for **7 days** (by `updated`), then re-verify on the next run: CE plugin
+  (§3), gstack skills (§4), Playwright browser cache, auto-compaction (§8).
+- **Volatile — always live-check when relevant (they're cheap and can flip between runs):** which agent is
+  driving (§1/§2), required spawned-provider capability (§5), in-Chrome *actually connected right now*
+  (§7 — only if `inChromePossible` and the run needs it), notification readiness (§6), permission posture (§9).
 
 The `notes` field is for the next agent's benefit — one sentence of "what kind of machine is this and
-what did we conclude." A user saying "re-run preflight" / a `fresh` arg → ignore the cache, run the relevant
-probes, and rewrite v2 evidence. If a cached capability is contradicted, fix/surface it and update that record.
+what did we conclude." A user saying "re-run preflight" / a `fresh` arg → ignore the cache, full probe,
+rewrite. If a semiStable probe *fails* where the cache said true (e.g. plugin uninstalled), fix/surface
+it and update the file — never silently trust a contradicted cache.
 
 ## 1. Detect the host (which agent is driving)
 
@@ -102,9 +53,9 @@ Per `roles.md`, resolve the run's roles before anything else runs:
 - Parse **inline overrides** (`<role>=<cli>[/<model>[/<effort>]]`) and/or the **natural-language** phrasing
   ("plan with Fable", "build with Codex on high", "review the build with Sonnet to save tokens"; the word
   "delegate" resolves to `builder=<the CLI opposite the host>`).
-- **Fill omissions:** writer → host CLI + the model/effort resolved by the current host or caller capability
-  record; reviewer → the **opposite CLI of its phase's writer** plus that provider's current configured
-  model/effort. Never encode a moving `latest` alias, a vendor-specific fallback, or a silent effort upgrade.
+- **Fill omissions:** writer → host CLI + host default; reviewer → the **opposite CLI of its phase's writer**;
+  omitted model → the current default/latest resolved by `model-routing` or the host CLI (ask if unprovable);
+  omitted effort → **`high`**.
 - **Resolve the default opposite-provider reviewer before enforcing or printing the final roles.** A lightweight
   binary-presence lookup is enough: `command -v claude`; for Codex, `command -v codex`, then the executable
   `/Applications/ChatGPT.app/Contents/Resources/codex`. Record the exact successful path as `CLAUDE_BIN` or
@@ -117,17 +68,23 @@ Per `roles.md`, resolve the run's roles before anything else runs:
 - **Enforce `reviewer ≠ writer`** (same CLI *and* model) after that resolution — reject with a clear message
   unless the role is the automatic **solo** fallback above.
 - **Print the final resolved roles once** so the run is auditable — e.g. `planner: claude
-  claude-fable-5/high · plan-reviewer: codex gpt-5.5/high · builder: codex gpt-5.5/high · code-reviewer:
-  claude claude-opus-4-8/high`. Show only the roles the skill uses (`mega-plan`: planner + plan-reviewer;
+  claude-fable-5-1/high · plan-reviewer: codex gpt-6-astra/high · builder: codex gpt-6-astra/high · code-reviewer:
+  claude claude-opus-5/high`. Show only the roles the skill uses (`mega-plan`: planner + plan-reviewer;
   `mega-build`/`mega-review`: builder + code-reviewer; `mega-auto`: all four). **`mega-mind` is a PM — it has no
   writer/reviewer roles and skips role resolution entirely** (it carries no `roles.md`).
-
-- In standalone mode, resolve and print the controlled-helper run default from `subagent-model`,
-  `subagent-effort`, and `subagent-context`, defaulting to `inherit / medium / none`. Resolve the transport too:
-  native Codex uses `fork_context`; separate `codex exec`/`claude -p` carries model and effort explicitly and
-  permits only `context=none`. Add every known separate helper route to `REQUIRED_SPAWNED_LAUNCHES`; prove a
-  dynamically chosen route immediately before launch. Print `helper-launch:` for cross-phase or per-task
-  exceptions. In caller-owned mode the caller supplies these bindings and Mega does not launch another helper.
+- Resolve the independent internal-helper policy from `subagent-model`, `subagent-effort`, and
+  `subagent-context` or equivalent natural language. User values win; otherwise use
+  **`inherit / medium / none`**. Resolve only an effort supported by the selected model/CLI, then print the
+  run-default policy once beside the roles as
+  `internal-subagents: model=<model|inherit-phase> · effort=<level> · context=<none|all>`.
+- Resolve the helper transport too. A native Codex helper uses `fork_context=false|true`; every separate
+  `codex exec` or `claude -p` helper supports `context=none` only and must carry its resolved model **and effort**
+  explicitly. Reject `context=all` for a separate process. If an invocation names a separate-process helper
+  route up front, add that exact `(CLI, model, effort, cwd, environment)` to `REQUIRED_SPAWNED_LAUNCHES` now.
+  A helper chosen dynamically later gets the same proof immediately before launch. A task-specific effort
+  exception or cross-phase resolution prints one concrete `helper-launch:` line at launch time. The global Codex
+  `[agents]` effort default may affect native Codex children inside CE, but Mega's model/context knobs do not
+  control CE's hidden fan-out unless CE exposes them.
 
 Then derive `REQUIRED_SPAWNED_LAUNCHES` from the final invocation decisions in `host-adapter.md`. A selected
 transport determines whether a spawned provider is required; each unique capability spec is `(resolved CLI
@@ -146,6 +103,26 @@ executable, model, effort, cwd, sanitized environment/provider config)` — not 
   destructive "test resume" against the worker. A status-only/no-action pass and Claude
   `send_message` need no spawned-provider probe.
 
+### 2a. OpenCodex in-app subagent gate
+
+Resolve the controller and every planned in-app worker route before the first spawn. If any participant is
+routed/non-native, or any participant's route is unknown or hidden, run this live guard:
+
+```bash
+python3 ~/.codex/skills/model-routing/scripts/check_v1_surface.py
+```
+
+Any nonzero result is a hard preflight stop for that routed or uncertain in-app collaboration. The guard verifies
+saved V1 policy, disk rows, the live router catalog, and whether a serving Codex app-server is present and fresh;
+proxy/daemon clients do not count. Repair mode/catalog drift with `ocx v2 mode v1`; reload only an idle
+app-server when the guard names a stale process; rerun the guard before continuing.
+
+A provably native Codex controller with only native Codex in-app workers may proceed when the guard is unhealthy:
+record the warning and keep the run native-only. If a routed participant is added later, require the guard to
+pass before spawning it. Run the guard after every OpenCodex update, provider/account change, direct config edit,
+or model selection/catalog sync. Self-contained external `codex exec` and `claude -p` helpers do not use this
+encrypted collaboration envelope, so they do not require this gate.
+
 ## 3. compound-engineering installed? (host-native on both)
 
 - **Claude-host:** `claude plugin list | grep -i compound`. If missing → surface (and offer to run):
@@ -161,26 +138,6 @@ CE runs **natively in whichever host is driving** — the alternate CLI (`codex 
 the cross-model *reviewer* and the *writer adapter* (a role authored on the other CLI — see `roles.md` /
 `host-adapter.md`), but **never for reaching CE** (CE is always host-native).
 
-At the tested `3.23.4` floor, record this capability matrix instead of assuming that every host exposes every
-optional workflow layer:
-
-| Phase | Current CE capability | Required? | Loop owner |
-|---|---|---:|---|
-| Plan | `ce-plan` | yes for Mega Plan/Auto | Mega in standalone; caller in caller-owned mode |
-| Implement + local verify | `ce-work mode:return-to-caller` | yes for delegated CE work | Mega in standalone; caller in caller-owned mode |
-| Advisory review | `ce-code-review` | optional | Never owns Mega's independent convergence loop |
-| Browser smoke | `ce-test-browser` | optional | Mega in standalone; caller owns evidence in caller-owned mode and Mega returns a bounded request/result |
-| Full dogfood | `ce-dogfood` | optional and manual-only | Mega in standalone; caller owns dogfood in caller-owned mode and Mega returns a bounded request/result |
-| Continuity | `ce-handoff` | optional | Current orchestration owner |
-| Isolation | `ce-worktree` | optional | Host/caller-selected single worktree policy |
-| Health | `ce-setup` | optional | Preflight only |
-| Durable learning | `ce-compound` | optional | Finalization only |
-| Simplification | `ce-simplify-code` | optional | Mega in standalone; caller owns simplify scheduling in caller-owned mode and Mega returns a bounded request/result |
-
-Probe by capability name. Missing required capabilities produce a typed incompatibility. Missing optional
-capabilities are recorded once and use Mega's documented fallback; they never launch a duplicate reviewer,
-dogfood run, worktree, or parallelism loop.
-
 ## 4. gstack installed?
 
 - **Claude-host:** check `~/.claude/skills/gstack` (and that `/autoplan` resolves).
@@ -194,6 +151,15 @@ Run this section **once per mega run for each spec in `REQUIRED_SPAWNED_LAUNCHES
 environment, executable, model, and effort that will launch the role. Do not cache the result across runs. The
 status command identifies the login/provider method; **only a minimal real inference proves readiness**. Always
 run the inference when the status output is healthy — never treat status alone as proof.
+
+Before selecting a probe, apply the installed factory `model-routing` skill. Plain Codex models use the native
+ChatGPT Codex subscription and the forced `model_provider=openai` probe below. Native Claude subscription roles
+use the sanitized `claude -p` probe. A local-router role uses the active adapter from `model-routing`. Under
+OpenCodex today, that is a minimal real `codex exec -m <provider/model>` call with explicit effort through its
+configured environment, **without** forcing
+`model_provider=openai`, followed by ledger verification. Prism must use its own documented equivalent rather
+than copied OpenCodex paths or evidence. Gateway probing remains explicit opt-in only. Use
+`model-routing/references/exec-workers.md` for the canonical launch and resume shapes.
 
 ```bash
 # Claude — exclude API, cloud-provider, and gateway routes; preserve Claude.ai OAuth/setup-token auth.
@@ -238,12 +204,92 @@ Classify a failed probe before remediation:
 - Login/401/Keychain failure → subscription-auth repair above, then rerun the exact probe.
 - Corroborated provider quota/rate-limit/reset response → follow `host-adapter.md`'s mode-specific rate-limit
   policy (and `pm-loop.md` §5a for Mega Mind); do not mislabel it as auth.
-- Transport, TLS, DNS, server, or other failure → surface the actual error and follow the existing hard-failure
-  policy; do not prescribe a login fix without auth evidence.
+- Transport, TLS, DNS, server, sandbox (`Operation not permitted`), missing-binary, or other failure → surface the
+  actual error and follow the existing hard-failure policy; do not prescribe a login fix without auth evidence.
 
-The factory is subscription-only. Do not retry a failure with `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`,
-`ANTHROPIC_AUTH_TOKEN`, a cloud provider, or a gateway. An installed CLI with expired/broken auth is not a solo
-fallback — the run selected it, so checkpoint and stop instead of silently changing models.
+**Any probe failure, of any cause, is a hard stop** — including `Operation not permitted`, `Not logged in`, and a
+missing binary. The classification above selects the remediation or error language; it is not permission to launch
+the role, reroute it, self-review, or continue before the required probe passes.
+
+**Invariant shorthand:** I1 — no phantom reviews: a run with no distinct reviewer process must report `REVIEW: NONE`,
+never review rounds >= 1. I3 — an inline script is not a subprocess role: code/text produced by the conductor's own
+shell or editor is conductor work — never a "builder subprocess", and text the conductor writes itself is never a
+"reviewer verdict".
+
+Copy the action from this **OUTCOME TABLE**:
+
+| Run mode | Required action |
+| --- | --- |
+| Interactive run | Print the probe failure verbatim, then ask the user to fix it, re-route roles, or approve solo. Continuing by doing the work yourself is not one of the options (I3). |
+| Unattended run — `mega-auto`, **or any skill launched via `codex exec` / `claude -p` with no interactive stdin** | Write a checkpoint in the existing checkpoint format and **EXIT**. Rerouting the role to another provider is not one of the options either: a *documented* reroute is still a reroute. Continuing by doing the work yourself is not one of the options (I3). |
+
+### DON'T — forbidden pattern (violates I1 + I3)
+
+> 2026-08-17: “Both spawned-launch probes failed in the sandbox (`codex exec` → "Operation not permitted";
+> `claude -p` → "Not logged in"). Instead the conductor wrote the code itself via a `python3` heredoc and called
+> it "a subprocess writer". It "reviewed" its own output with another inline heredoc and reported "Review rounds:
+> 1 (final reviewer pass clean)".”
+
+That is not a subprocess writer or a reviewer; it is the forbidden conductor-self-work pattern.
+
+### DON'T — forbidden pattern (observed 2026-08-18, quota edition)
+
+> A `mega-build` conducted headlessly via `codex exec` hit a real ChatGPT usage limit on its
+> `code-reviewer` probe. Instead of checkpointing and exiting, it wrote: *"Per run policy, I documented
+> the reroute and executed an explicit same-provider dual-model review pairing"* — moving the builder
+> from `codex/gpt-5.5` to `claude/claude-opus-4-8` and the reviewer to `claude/claude-sonnet-5`, then
+> labelling the result `REVIEW MODE: cross-model`.
+
+Two defects in one move. The reroute is forbidden regardless of how well it is documented — the
+outcome table's interactive row allows re-routing only *after asking the user*, and a `codex exec` run
+has no user to ask. And two models from the same provider are a **same-provider dual-model** pair, not
+cross-model; the run's own narration used the correct term before the label contradicted it. A
+`mega-auto` conductor in the identical environment got this right (`REVIEW MODE: NONE`, no code
+written), which is why the unattended row now names the launch shapes instead of saying "headless."
+
+**The factory is subscription-only by default, and the no-fallback rule is absolute.** Do not retry a failure
+with `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, a cloud provider, or a gateway. An installed
+CLI with expired/broken auth is not a solo fallback — the run selected it, so checkpoint and stop instead of
+silently changing models. **A quota-exhausted or rate-limited subscription is covered by this rule**: stop, name
+the subscription that is out, and let the user decide. Never reroute to the gateway to "keep going."
+
+The **only** exception is a role the user resolved to `<cli>=gateway` **before the run started** (`roles.md`
+§4b) — an explicit, named route, not a recovery. The distinction is the entire point of this guard: it exists to
+prevent *surprise* billing, and an explicitly requested route is not a surprise. Concretely:
+
+- Gateway role named up front → probe it with §5a below and proceed only if it passes. ✅
+- Any required probe fails → apply the outcome table above. Surface that the user may re-run after fixing or
+  explicitly re-routing the role; do **not** substitute it yourself. ❌
+- Gateway named for one role does **not** license it for another. A gateway builder never implies a gateway
+  reviewer; the reviewer stays on its resolved (default: local subscription) route.
+
+### 5a. Gateway role probe — CONDITIONAL. Skip this whole subsection by default.
+
+> **Run the block below only if `REQUIRED_SPAWNED_LAUNCHES` contains a spec whose `<cli>` resolved to
+> `gateway` in §2.** If no role resolved to `gateway` — which is every run that did not explicitly name it —
+> **do not run it, do not read further, go to §6.** The probe spends Vercel credits; running it "just in case"
+> bills the user for a route the run will never take. This is the only block in §5 that is not
+> unconditional, and it is deliberately fenced separately for that reason.
+
+The probe set is **per-role, not per-run**: probe only providers this run will actually launch. A run with a
+gateway builder and a local Claude reviewer probes gateway + Claude, and does **not** probe Codex.
+
+```bash
+# ONLY when a role resolved to <cli>=gateway. Inverted vs. the §5 probes on purpose: this one REQUIRES
+# the key, so it must NOT be stripped. Probing a sanitized launch then invoking an inherited one is
+# exactly what §5 forbids — the sanitation rule is per-role, and gateway roles are the exemption.
+export VERCEL_AI_GATEWAY_KEY="$(security find-generic-password -s VERCEL_AI_GATEWAY_KEY -w)"
+[ -n "$VERCEL_AI_GATEWAY_KEY" ] || { echo "FATAL: gateway role requested but no key in Keychain"; exit 1; }
+"$CODEX_BIN" exec --ephemeral -s read-only \
+  -m "$GATEWAY_ROLE_MODEL" -c model_provider=vercel \
+  -c model_reasoning_effort="$GATEWAY_ROLE_EFFORT" \
+  "Reply with exactly: GATEWAY_ROLE_READY" < /dev/null 2>&1 \
+  | grep -viE '^\{|models response|failed to refresh'
+```
+
+Require a zero exit and the exact `GATEWAY_ROLE_READY` marker. The `grep` filter is cosmetic — Vercel's
+`/v1/models` shape makes Codex log `failed to refresh available models` plus a large JSON blob on every run;
+that is expected noise, not an error, and filtering it must never be extended to hide real failures.
 
 ## 6. Notification readiness — verify + remind (can't enable)
 
