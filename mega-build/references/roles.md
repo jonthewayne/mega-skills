@@ -5,9 +5,22 @@ that in plain language. Replaces the old single `delegate` boolean with an expli
 CLI *invocation* (author call, reviewer call, resume) lives in `host-adapter.md`; this module is the **model** and
 the **config surface**.
 
+There are two ownership modes:
+
+- **Standalone:** Mega Skills resolves roles from the host's installed capability record and the user's explicit
+  overrides. It may choose a reviewer lane when the independent capability is available.
+- **Caller-owned:** the caller supplies the resolved role bindings in its versioned envelope. Mega Skills consumes
+  those bindings and reports requests/results; it does not resolve a replacement model, harness, funding source,
+  retry policy, or parallelism plan. A missing binding is a typed capability/configuration result, not permission
+  to silently fall back to the host defaults.
+
+In this factory `model-routing` owns current model slugs and routes. The compatibility manifest records the
+tested workflow revision, dependencies, and capability states for caller-owned use. Neither is copied into this
+file, and it must not encode a moving "latest" model or a vendor-specific fallback.
+
 ## Factory routing authority
 
-When the factory `model-routing` skill is installed, read it before resolving any role. It owns current model
+In standalone mode, when the factory `model-routing` skill is installed, read it before resolving any role. It owns current model
 slugs, subscription/pool interpretation, helper transport, effort/context policy, and route verification. This
 module owns Mega-specific role grammar and enforcement. When `factory-workflow` is installed, it owns the
 portable one-owner plan/build/review/convergence method used with or without Mega. Provider examples here are
@@ -35,9 +48,10 @@ Not every skill uses all four: `mega-plan` uses `planner` + `plan-reviewer`; `me
 
 ## 2. Invariants (do not violate)
 
-- **Default reviewer = the opposite CLI of the _writer of that phase_** (`plan-reviewer` with `planner`,
+- **Standalone default reviewer = the opposite CLI of the _writer of that phase_** (`plan-reviewer` with `planner`,
   `code-reviewer` with `builder`) — cross-model, so no model grades its own homework. This is the **default**, not
-  an absolute; the override below is allowed.
+  an absolute; the override below is allowed. In caller-owned mode the caller's binding wins; Mega Skills validates
+  independence but does not select or launch a reviewer.
 - **Hard invariant: `reviewer ≠ writer` (same CLI *and* model).** A reviewer identical to its phase's writer is
   **rejected at preflight** — unless the run is explicitly in **solo** mode (the other CLI is absent, so an
   independent same-model thread reviews; see `host-adapter.md`).
@@ -52,8 +66,8 @@ Not every skill uses all four: `mega-plan` uses `planner` + `plan-reviewer`; `me
 
 ### 2a. Controlled internal-helper policy
 
-The four phase roles above are separate worker sessions. Any additional helper the Mega conductor controls has
-independent model, effort, and parent-context choices. Users can set them per run with companion keys:
+The four phase roles above are separate worker sessions. In standalone mode, any additional helper the Mega
+conductor controls has independent model, effort, and parent-context choices. Users can set them per run with companion keys:
 
 ```text
 subagent-model=<inherit|model-id> subagent-effort=<level> subagent-context=<none|all>
@@ -87,6 +101,9 @@ are **`inherit / medium / none`**. At preflight print the resolved run default o
 Core planner, builder, and reviewer launches are already self-contained processes; this companion grammar
 governs only extra conductor-controlled helpers, not the four phase-role assignments themselves.
 
+In caller-owned mode, the caller remains the sole controller and must carry equivalent explicit helper bindings;
+Mega emits a bounded assignment request or typed missing-capability result instead of launching a second controller.
+
 ## 3. Config grammar (per-invocation; layered later)
 
 Phase-role overrides use one grammar:
@@ -97,12 +114,13 @@ Phase-role overrides use one grammar:
 
 - `<role>` ∈ `planner | plan-reviewer | builder | code-reviewer`
 - `<cli>` ∈ `claude | codex | gateway`
-- `<model>` — a model id valid for that CLI (`claude-fable-5-1`, `claude-opus-5` … / `gpt-6-astra` …).
-  For `gateway`, the **full slug including vendor prefix** (`openai/gpt-5.6-luna`, `anthropic/claude-fable-5`).
+- `<model>` — a model id or manifest alias valid for that CLI, resolved at preflight. For `gateway`, the
+  **full slug including vendor prefix** (`<vendor>/<model>`). Do not infer a model from a vendor name or a
+  moving catalog.
 - `<effort>` — reasoning effort (`high`, `medium`, …), optional
 
 Slash-separated, left-anchored. Examples:
-`planner=claude/claude-fable-5-1  builder=codex/gpt-6-astra/high  plan-reviewer=claude/claude-opus-5/high`.
+`planner=claude/<planner-model>  builder=codex/<builder-model>/high  plan-reviewer=claude/<review-model>/high`.
 **No colon forms** (`codex:high` is ambiguous — model or effort?). An invalid role/cli/model → **reject at
 preflight, don't guess.** (A persistent per-project config file is a later addition; until then, inline only.)
 
@@ -126,16 +144,19 @@ do not silently choose a neighboring level.
 - **Omitted `<model>` → the current default/latest model resolved by the installed `model-routing` skill or
   host CLI.** Do not hardcode a "latest" id here; if the resolver cannot prove one, ask rather than guess.
 - **Omitted `<effort>` → `high`.**
-- **Omitted reviewer → the opposite CLI of the phase's writer**, latest + high (so cross-model review is automatic
-  whenever both CLIs are installed; **solo** only when the other CLI is absent).
+- **Omitted reviewer → the opposite CLI of the phase's writer**, resolved default + high (so cross-model review is
+  automatic whenever both CLIs are installed). When the opposite CLI is absent, use the explicit solo/degraded
+  path and report it; never substitute another model or provider without an explicit override.
+- **Caller-owned mode has no local defaults.** The caller's role binding is authoritative, including model, effort,
+  harness, and any recipe revision. If it is incomplete or unavailable, return the typed missing-capability or
+  needs-human result required by the caller contract.
 - Reviewers are the natural **token-saving knob** — dial `code-reviewer` down (e.g. to a smaller model or lower
   effort) when you want a cheaper independent pass.
 
 ### 4a. Cost tiering (opt-in posture — §4's defaults are unchanged)
 
-Nothing in this section changes a default; it documents where model strength buys the most. Note the two default
-semantics above: **writer roles inherit the host's default** model/effort, while **reviewers (and partially-
-specified explicit roles) resolve latest + high** — tiering advice has to be read against both.
+Nothing in this section changes a default; it documents where model strength buys the most. Writer roles inherit the
+resolved host/caller binding, while reviewers use the standalone capability record or the caller's explicit binding.
 
 - **Judgment roles earn the frontier.** `planner`, `plan-reviewer`, and `code-reviewer` are where a stronger
   model changes outcomes — decisions, catches, taste. Keep them strong.
@@ -147,7 +168,8 @@ specified explicit roles) resolve latest + high** — tiering advice has to be r
   accepting a weaker independent pass.
 - Worked examples (the normal grammar/NL front-end): `mega-build "builder=claude/<resolved-sonnet>"` · "plan
   with Fable, build with Sonnet" · `mega-auto "<issue>" builder=codex/<resolved-model>
-  plan-reviewer=claude/<resolved-opus>`.
+  plan-reviewer=claude/<resolved-opus>`. A caller-owned run receives these bindings from its envelope instead of
+  interpreting user shorthand locally.
 
 (Usage-limit exhaustion is partly a *spend* problem, not only a waiting problem — a tiered builder stretches the
 same subscription over more runs.)
@@ -191,9 +213,10 @@ say which subscription is out, and let the user restate — e.g. "review with Fa
 exact gateway model id, price, and supported effort through `gateway-delegate`; do not copy its catalog here.
 "LunaMax" means the gateway resolver's current Luna route at effort `max`, not a separate model.
 
-Resolved roles are **printed once at preflight** (e.g. `planner: claude claude-fable-5-1/high · plan-reviewer:
-codex gpt-6-astra/high · builder: codex gpt-6-astra/high · code-reviewer: claude claude-opus-5/high`) so every run is
-auditable.
+Resolved standalone roles are **printed once at preflight** (e.g. `planner: claude <planner-model>/high ·
+plan-reviewer: codex <review-model>/high · builder: codex <builder-model>/high · code-reviewer: claude
+<review-model>/high`) so every run is auditable. Caller-owned runs print the caller-supplied bindings and identify
+the caller as the owner; they do not print invented local defaults.
 
 ## 5. Natural-language front-end (interpreted at preflight)
 
@@ -218,13 +241,14 @@ Worked examples (host = Codex unless noted):
 
 | Said | Resolves to |
 |------|-------------|
-| (nothing) | writer = host, reviewer = opposite CLI, latest/high |
-| "plan this with Fable" | `planner=claude/claude-fable-5-1` · plan-reviewer → `codex/gpt-6-astra/high` |
-| "build it with Codex on high" | `builder=codex/gpt-6-astra/high` · code-reviewer → `claude/claude-opus-5/high` |
+| (nothing) | writer = host, reviewer = opposite CLI, resolved default/high |
+| "plan this with Fable" | `planner=claude/<resolved-fable>` · plan-reviewer → opposite CLI, resolved default/high |
+| "build it with Codex on high" | `builder=codex/<resolved-model>/high` · code-reviewer → Claude, resolved default/high |
 | "plan with Fable, build with Codex" | those two; reviewers auto-default cross-model |
-| "review the build with Sonnet to save tokens" | `code-reviewer=claude/claude-sonnet-5` |
-| "have Fable review the build" | `code-reviewer=claude/claude-fable-5-1` (allowed; distinct from a non-Fable writer) |
-| "let Opus review the plan" (after Fable planned) | `plan-reviewer=claude/claude-opus-5` — same-vendor, cross-model |
+| "review the build with Sonnet to save tokens" | `code-reviewer=claude/<resolved-sonnet>` |
+| "have Fable review the build" | `code-reviewer=claude/<resolved-fable>` (allowed; distinct from a non-Fable writer) |
+| "let Opus review the plan" (after Fable planned) | `plan-reviewer=claude/<resolved-opus>` — same-vendor, cross-model |
+| "caller-owned" | consume the caller's bindings and policy; do not choose a local reviewer or worker |
 | "solo — only one model here" | same-model independent reviewer thread |
 | "build with LunaMax via the gateway" | `builder=gateway/<resolved-luna>/max` · code-reviewer → `claude/claude-opus-5/high` (**local subscription**) |
 | "build with Luna on the gateway, have Fable review" | `builder=gateway/<resolved-luna>/high` · `code-reviewer=claude/claude-fable-5-1` (**local**) |
@@ -238,6 +262,9 @@ The old `delegate` boolean meant "use the other model as the worker" — exactly
 choice now, and the reviewer still flips to the opposite of the writer automatically. The natural-language layer
 keeps understanding the *word* "delegate" (§5) so habit survives, but there is a **single underlying mechanism:
 roles.** When someone says "delegate," resolve it to `builder=<the CLI opposite the host>` and proceed.
+
+In caller-owned mode the spoken synonym is not interpreted by Mega Skills; only the versioned caller binding is
+accepted. This prevents a nested workflow from silently changing the caller's model or funding policy.
 
 ## 7. Cross-references
 

@@ -5,13 +5,39 @@ Resolves how to **call a spawned CLI** for any role that runs **outside the curr
 to **resume** a reviewer across rounds. The role *model* (who does each phase, the config grammar, defaults,
 natural language) lives in `roles.md`; this module is the *invocation*.
 
+## Orchestration ownership gate
+
+Resolve the run mode before resolving a launch. In **standalone** mode Mega Skills owns the workflow conductor and
+may invoke the host's CE capabilities, its independent reviewer lane, browser evidence, and selected worktree
+policy. In **caller-owned** mode the caller (Prism) is the sole controller: it supplies the role bindings and owns
+launching, model/harness/funding selection, retries, cancellation, and serial/parallel scheduling. Mega Skills
+returns bounded assignment requests, findings, evidence, and typed handoffs; it must not spawn a second controller,
+choose a replacement model, or start a nested reviewer, dogfood, or worktree loop.
+
+The ownership split is intentionally narrow and auditable:
+
+| Concern | Standalone owner | Caller-owned owner |
+|---|---|---|
+| workflow lifecycle and phase routing | Mega Skills | caller |
+| role/model/harness/funding binding | Mega Skills + manifest/preflight | caller |
+| reviewer launch and retry | Mega Skills | caller; Mega validates the binding only |
+| browser dogfood and evidence decision | Mega Skills' finalize gate | caller; Mega returns an evidence request/result |
+| worktree creation/landing | Mega Skills when opted in | caller; Mega declares required scope |
+| serial/parallel policy | Mega Skills' worktree/CE unit checks | caller |
+
+This is a boundary, not a second protocol implementation. Use the versioned caller-owned envelope/result contract
+when present; if a required binding or capability is missing, return its typed unavailable/needs-human result rather
+than falling through to standalone defaults.
+
 ## Factory route authority
 
-When the factory `model-routing` skill is installed, read it and
+In standalone mode, when the factory `model-routing` skill is installed, read it and
 `model-routing/references/exec-workers.md` before a spawned call. Those files own pool resolution, exact model
 slugs, effort/context defaults, separate-worker templates, and ledger verification. This module still owns
 artifact contracts, reviewer isolation, resume lifecycle, hang detection, and failure handling. Its provider
 examples are illustrative; never let one override the route selected by `model-routing`.
+In caller-owned mode the caller's bindings are authoritative: validate them, and do not re-resolve them
+through `model-routing`.
 
 ## Precondition — prove only the launch this run will spawn
 
@@ -26,6 +52,7 @@ required detached CLI cannot authenticate.
 ## Controlled-helper transport
 
 This implements the `subagent-*` policy from `roles.md`; it is separate from the phase-role adapters below.
+The launch rules in this section apply in standalone mode.
 
 - Native Codex helper in the active phase: omit `model` to preserve the phase route, pass the resolved
   `reasoning_effort`, and map context to `fork_context=false|true`.
@@ -43,6 +70,9 @@ This implements the `subagent-*` policy from `roles.md`; it is separate from the
 The preflight line records the run default. Print a concrete `helper-launch:` line for a cross-phase resolution
 or per-task exception so the actual model, effort, and context remain auditable.
 
+In caller-owned mode, emit the bounded helper request and let the caller launch it; do not create a second
+controller.
+
 ## Which CLI runs a role — an invocation decision, not just host-vs-other
 
 **Invariant shorthand:** I3 — an inline script is not a subprocess role: code/text produced by the conductor's own
@@ -58,9 +88,10 @@ shell or editor is conductor work — never a "builder subprocess", and text the
 > while running inside Codex. Test `CODEX_THREAD_ID`; treat a missing `CODEX_SANDBOX` as *unsandboxed*, not as
 > *not-Codex*.
 
-- **Reviewers are ALWAYS a separate headless session** (`codex exec` / `claude -p`) — never the current host
-  thread, so the reviewer is resumable and is never the writer's own thread. This holds even when the reviewer's
-  CLI == host: **solo** mode still spawns a *separate* same-model thread.
+- **Standalone reviewers are ALWAYS a separate resumable session** (`codex exec` / `claude -p`) — never the current
+  host thread, so the reviewer is independent and is never the writer's own thread. This holds even when the
+  reviewer's CLI == host: **solo** mode still uses a separate same-model thread. In caller-owned mode the caller
+  launches the reviewer; Mega Skills emits the bounded review request and never launches a second reviewer itself.
 - **The reviewer invocation must create a REAL session** — a Codex session file on disk / a real `claude -p`
   process. Reviewer text produced by the conductor itself ("simulated review") is I3-invalid and counts as no
   review.
@@ -69,7 +100,7 @@ shell or editor is conductor work — never a "builder subprocess", and text the
   `mega-build`, `mega-review` — a human is present) vs **unattended** (`mega-auto`, or a deliberately-headless
   `claude -p`/`codex exec` worker — no human). **Every writer phase resolves its role, then runs this decision**
   (including a same-CLI, different-model/effort mismatch — don't assume the host builds in-thread).
-- **A writer role runs in the current host thread ONLY when its CLI == host AND its model AND effort already
+- **In standalone mode, a writer role runs in the current host thread ONLY when its CLI == host AND its model AND effort already
   match the current session.** Otherwise the requested model/effort is honored via the **writer adapter** below —
   *how* depends on run mode:
   - **Interactive: SURFACE it, don't silently sub-thread.** For a host-CLI writer whose **model _or_ effort**
@@ -78,15 +109,18 @@ shell or editor is conductor work — never a "builder subprocess", and text the
     ⚠ conductor model <X> ≠ resolved <role> <Y> — say 'proceed' to spawn <Y>, or re-state roles
     ```
     **Ask the user to switch this thread** to the requested setting — e.g.
-    *"You asked to plan with `gpt-5.6`, but this thread is `gpt-5.5`. Switch the thread to 5.6 so it plans here,
-    interactively."* Native-in-thread is strongly preferred for **interactive-authoring phases** (notably
+    *"The resolved planner binding differs from this thread. Switch the thread to the resolved setting so it plans
+    here, interactively."* Native-in-thread is strongly preferred for **interactive-authoring phases** (notably
     `mega-plan`'s `planner`) where the gates/clarifying-questions/draft-shaping only work in your live thread. If
     the setting **can't be matched in-thread** (e.g. the thread exposes no effort control, or current effort is
     unknown), say so and offer the headless sub-process as the fallback — never silently proceed at the wrong
     setting.
   - **Unattended (no human to switch):** spawn the correctly-configured `codex exec` / `claude -p` at the
-    requested `--model` + effort — so `planner=codex/o3/high` on a `gpt-5.5` session still authors at o3; it does
-    **not** silently run as the session's model. (Reviewers always spawn regardless — see above.)
+    requested `--model` + effort. It does **not** silently run as the session's model. (Reviewers always spawn
+    independently in standalone mode — see above.)
+- **In caller-owned mode, skip this local launch decision.** The caller supplies the exact launch binding and
+  chooses whether/where to run it. Mega Skills returns the bounded work order and verifies the binding; it never
+  creates a hidden child session to repair a missing or mismatched binding.
 - **The cross-model reviewer defaults to the opposite CLI of the writer of that phase** (`plan-reviewer` with
   `planner`, `code-reviewer` with `builder`). Opposite CLI present → cross-model (the default); absent → **solo**.
   `roles.md` picks the model; this module makes the call and keeps the reviewer off the writer's thread.
@@ -115,10 +149,10 @@ included. A conductor that patches the file itself and then names a builder in t
 builder** claim: the code can be correct and the log still false. If the builder cannot be spawned, that is a
 `preflight.md` outcome (checkpoint/STOP, or ask when interactive) — never a licence to type the fix in.
 
-- **`/goal` (persistence) attaches to the launching *session*** — the host CLI you run from — **not** to a role
-  invoked on the other CLI. And (*as of 2026-06*) **Codex's `/goal` is interactive-only**: a `codex exec`
-  author/builder/reviewer has no `/goal` and leans on the conductor's own loop (or `mega-mind`), while a
-  `claude -p` worker carries it. A phase authored/built on Codex must not assume `/goal`-style self-continuation.
+- **Persistence is a resolved host capability, not a model promise.** `/goal` or an equivalent continuation facility
+  attaches to the launching session, not to an arbitrary role. Probe the selected host/worker before relying on it;
+  spawned calls must use the conductor's checkpoint/resume contract when the capability is absent. Caller-owned
+  runs use the caller's lifecycle and resume policy, never a nested `/goal` or PM loop.
 
 ## Writer adapter — authoring a phase in a spawned CLI (write-to-disk contract)
 
@@ -216,10 +250,12 @@ re-export the key) plus `--last` and the prompt.
     not re-delegate the whole order. (Scoped to the work order: this does not bar `ce-work`'s unit
     parallelization, which the pack itself relies on, nor read-only review subagents.)
 
-## The reviewer is always a resumable HEADLESS session — never a one-shot in-session subagent
+## Standalone reviewer is a resumable session — never a one-shot in-session subagent
 
-Spawn the reviewer as a separate process and **resume the same session each round** so it keeps context and
-intent. Do **not** use an in-session Task/Agent subagent for the loop — those are one-shot and can't be resumed.
+In standalone mode, spawn the reviewer as a separate process and **resume the same session each round** so it keeps
+context and intent. Do **not** use an in-session Task/Agent subagent for the loop — those are one-shot and can't be
+resumed. In caller-owned mode, return the review request to the caller and let its harness provide the equivalent
+resumable session; the same reviewer-is-independent invariant still applies.
 
 ### Codex as reviewer
 
@@ -362,8 +398,10 @@ grading its own homework and is **rejected at preflight** — pick `anthropic/cl
   when the output isn't flushed. If it doesn't finish in ~3 min, kill it and re-run with a tighter prompt.
 - **Never `sleep`/poll** for a reviewer process.
 - **Long-running spawned calls (a delegated author/builder) — verify PROGRESS, not liveness.** The ~180s rule is
-  for a *reviewer*; a delegated author/builder (`codex exec` / `ce-work-beta delegate`) can legitimately run for a
-  long time, so you can't just short-timeout it. But **alive ≠ producing**: a model call can hang — process alive,
+  for a *reviewer*; a delegated author/builder (`codex exec` / `ce-work mode:return-to-caller`) can legitimately run for a
+  long time, so you can't just short-timeout it. A current CE delegated build uses
+  `ce-work mode:return-to-caller` and returns its typed implementation envelope to the orchestration owner.
+  But **alive ≠ producing**: a model call can hang — process alive,
   turn "open," yet **zero output, no tool calls, no error, no rate-limit** — for *hours* (a real incident: a
   `codex exec` builder printed its banner, produced nothing, and sat 6.5h). So for any long call, confirm it is
   **producing** — its output/log is **growing** and/or files are **changing** — within a bounded window. **Alive
