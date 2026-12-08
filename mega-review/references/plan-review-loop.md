@@ -44,7 +44,7 @@ Every review round follows these numbered steps:
 1. **Snapshot before spawning/resuming:** capture the content-sensitive `BEFORE` fingerprint with the
    worktree-snapshot check in `host-adapter.md`.
 2. Spawn or resume the reviewer.
-3. **Validate after the verdict:** compare the worktree status and `HEAD` with `BEFORE`; the reviewer edits
+3. **Validate after the verdict:** re-check the fingerprint against `BEFORE`; the reviewer edits
    nothing, so on a mismatch discard the verdict and log `PROTOCOL VIOLATION: reviewer modified the worktree — discard this round`.
 4. Increment the round count only when a distinct reviewer SESSION produced the verdict; conductor-produced
    text counts as no round, and a discarded round does not increment.

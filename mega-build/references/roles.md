@@ -141,8 +141,8 @@ do not silently choose a neighboring level.
 
 ## 4. Defaults resolve through the installed route + high
 
-- **Omitted `<model>` → the current default/latest model resolved by the installed `model-routing` skill or
-  host CLI.** Do not hardcode a "latest" id here; if the resolver cannot prove one, ask rather than guess.
+- **Omitted `<model>` (reviewers and explicit roles) → the current default/latest model resolved by the installed
+  `model-routing` skill or host CLI.** Do not hardcode a "latest" id here; if the resolver cannot prove one, ask rather than guess.
 - **Omitted `<effort>` → `high`** for reviewers and for explicit roles that name a CLI or model without an effort.
   A writer role that is not set at all keeps the host session's model and effort; do not silently upgrade it to
   `high`.

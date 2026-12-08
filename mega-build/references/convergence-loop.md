@@ -58,7 +58,7 @@ round 1, resumes, adversarial — hands `{PLAN_VIEW_PATH}`, never `{PLAN_FILE_PA
 1. **Snapshot before spawning:** capture the content-sensitive `BEFORE` fingerprint before spawning the reviewer,
    using the worktree-snapshot check in `host-adapter.md`.
 2. Spawn the fresh reviewer with the prompt below.
-3. **Validate after the verdict:** compare the worktree status and `HEAD` with `BEFORE`; on a mismatch,
+3. **Validate after the verdict:** re-check the fingerprint against `BEFORE`; on a mismatch,
    discard the verdict and log `PROTOCOL VIOLATION: reviewer modified the worktree — discard this round`.
 4. Increment the round count only when a distinct reviewer SESSION produced the verdict; conductor-produced
    text counts as no round, and a discarded round does not increment.
@@ -126,7 +126,7 @@ green before the next round. **Land it, don't gold-plate** — fix what the plan
 1. **Snapshot before resuming:** capture the content-sensitive `BEFORE` fingerprint before resuming the reviewer,
    using the worktree-snapshot check in `host-adapter.md`.
 2. Resume the same reviewer with the prompt below.
-3. **Validate after the verdict:** compare the worktree status and `HEAD` with `BEFORE`; on a mismatch,
+3. **Validate after the verdict:** re-check the fingerprint against `BEFORE`; on a mismatch,
    discard the verdict and log `PROTOCOL VIOLATION: reviewer modified the worktree — discard this round`.
 4. Increment the round count only when a distinct reviewer SESSION produced the verdict; conductor-produced
    text counts as no round, and a discarded round does not increment.

@@ -107,7 +107,8 @@ of §5/§5a.
   "delegate" resolves to `builder=<the CLI opposite the host>`).
 - **Fill omissions:** writer → host CLI + the host session's model **and effort** (the caller's binding in
   caller-owned mode);
-  reviewer → the **opposite CLI of its phase's writer**; omitted model → the default resolved by `model-routing`
+  reviewer → the **opposite CLI of its phase's writer**; omitted model for reviewers and explicit roles →
+  the default resolved by `model-routing`
   or the host CLI's configured default in standalone mode (ask if unprovable), or the caller's binding in
   caller-owned mode; omitted effort → **`high`** for reviewers and for explicit roles that name a CLI or
   model without an effort, in standalone mode. An unset writer keeps the host's effort and is never silently
