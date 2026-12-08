@@ -143,7 +143,9 @@ do not silently choose a neighboring level.
 
 - **Omitted `<model>` → the current default/latest model resolved by the installed `model-routing` skill or
   host CLI.** Do not hardcode a "latest" id here; if the resolver cannot prove one, ask rather than guess.
-- **Omitted `<effort>` → `high`.**
+- **Omitted `<effort>` → `high`** for reviewers and for explicit roles that name a CLI or model without an effort.
+  A writer role that is not set at all keeps the host session's model and effort; do not silently upgrade it to
+  `high`.
 - **Omitted reviewer → the opposite CLI of the phase's writer**, resolved default + high (so cross-model review is
   automatic whenever both CLIs are installed). When the opposite CLI is absent, use the explicit solo/degraded
   path and report it; never substitute another model or provider without an explicit override.
@@ -155,8 +157,10 @@ do not silently choose a neighboring level.
 
 ### 4a. Cost tiering (opt-in posture — §4's defaults are unchanged)
 
-Nothing in this section changes a default; it documents where model strength buys the most. Writer roles inherit the
-resolved host/caller binding, while reviewers use the standalone capability record or the caller's explicit binding.
+Nothing in this section changes a default; it documents where model strength buys the most. Two semantics
+apply: **writer roles inherit the host's model/effort** (the caller's binding in caller-owned mode), while
+**reviewers and partially specified explicit roles** resolve the routed default + `high` in standalone mode (the
+caller's explicit binding otherwise).
 
 - **Judgment roles earn the frontier.** `planner`, `plan-reviewer`, and `code-reviewer` are where a stronger
   model changes outcomes — decisions, catches, taste. Keep them strong.

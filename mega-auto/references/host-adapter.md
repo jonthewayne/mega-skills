@@ -349,6 +349,10 @@ python3 "$REVIEW_STATE_SCRIPT" --repo "$WORKTREE" --expect "$BEFORE" \
   || { echo "PROTOCOL VIOLATION: reviewer modified the checkout — discard this round"; exit 1; }
 ```
 
+The script ships with the `factory-workflow` skill. If it is absent on a host, fall back to the weaker
+`git status --porcelain; git rev-parse HEAD` snapshot and say so in the round's record; that fallback misses edits
+to files that were already dirty.
+
 This detects changes to already-dirty tracked files, index state, nonignored untracked content, modes, and
 symlink targets. Ignored generated artifacts are excluded. Run it separately for each nested repository in the
 review assignment.

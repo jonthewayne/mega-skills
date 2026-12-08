@@ -10,6 +10,7 @@ deletes files or writes outside the repository passed by ``--root``.
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import sys
 import tempfile
@@ -39,12 +40,27 @@ REFERENCE_DESTINATIONS: Mapping[str, Tuple[str, ...]] = {
     "worktree.md": ("mega-auto", "mega-build", "mega-review"),
 }
 
-# A local mention is `references/<name>.md` or `./references/<name>.md`.  A path with another
-# segment in front, such as `model-routing/references/exec-workers.md`, names a different
-# skill's file and is not a dependency of this installable tree.
+# A local mention is `references/<name>.md` or `./references/<name>.md`, or the same path
+# prefixed by this skill's own directory (`mega-build/references/x.md`,
+# `~/.claude/skills/mega-build/references/x.md`).  A path whose preceding segment is a
+# different name, such as `model-routing/references/exec-workers.md`, names another skill's
+# file and is not a dependency of this installable tree.
 REFERENCE_MENTION = re.compile(
-    r"(?:^|[^A-Za-z0-9_./-])(?:\./)?references/([A-Za-z0-9_.-]+\.md)", re.MULTILINE
+    r"(?:^|[^A-Za-z0-9_./~-])((?:[A-Za-z0-9_.~-]*/)*)references/([A-Za-z0-9_.-]+\.md)",
+    re.MULTILINE,
 )
+
+
+def local_reference_names(text: str, skill: str) -> List[str]:
+    """Return reference file names in ``text`` that belong to ``skill``'s own tree."""
+
+    found = set()
+    for match in REFERENCE_MENTION.finditer(text):
+        prefix = match.group(1)
+        segments = [segment for segment in prefix.split("/") if segment and segment != "."]
+        if not segments or segments[-1] == skill:
+            found.add(match.group(2))
+    return sorted(found)
 
 
 def repository_root(start: Optional[Path] = None) -> Path:
@@ -89,7 +105,7 @@ def referenced_names(skill_dir: Path) -> List[str]:
             text = path.read_text(encoding="utf-8")
         except UnicodeDecodeError:
             continue
-        found.update(match.group(1) for match in REFERENCE_MENTION.finditer(text))
+        found.update(local_reference_names(text, skill_dir.name))
     return sorted(found)
 
 
@@ -152,12 +168,11 @@ def layout_errors(root: Path, include_generated_content: bool = True) -> List[st
             text = path.read_text(encoding="utf-8")
             if "shared/references" in text or "/SoftwareFactory/skills/mega-skills" in text:
                 errors.append(f"non-self-contained source path in {path.relative_to(root)}")
-            for name in referenced_names(skill_dir):
+            for name in local_reference_names(text, skill):
                 if not (refs_dir / name).is_file():
                     errors.append(
                         f"unresolved local reference: {path.relative_to(root)} -> references/{name}"
                     )
-                    break
 
     return sorted(set(errors))
 
@@ -169,6 +184,8 @@ def _atomic_write(path: Path, content: bytes) -> None:
         with open(fd, "wb", closefd=True) as handle:
             handle.write(content)
             handle.flush()
+        # mkstemp creates 0600 files; generated references are ordinary tracked text.
+        os.chmod(temporary, 0o644)
         Path(temporary).replace(path)
     except BaseException:
         try:

@@ -41,8 +41,8 @@ Sibling of `convergence-loop.md` — same engine (opposite-model reviewer, resum
 
 Every review round follows these numbered steps:
 
-1. **Snapshot before spawning/resuming:** capture `BEFORE="$(git status --porcelain; git rev-parse HEAD)"`;
-   use the worktree-snapshot check in `host-adapter.md`.
+1. **Snapshot before spawning/resuming:** capture the content-sensitive `BEFORE` fingerprint with the
+   worktree-snapshot check in `host-adapter.md`.
 2. Spawn or resume the reviewer.
 3. **Validate after the verdict:** compare the worktree status and `HEAD` with `BEFORE`; the reviewer edits
    nothing, so on a mismatch discard the verdict and log `PROTOCOL VIOLATION: reviewer modified the worktree — discard this round`.

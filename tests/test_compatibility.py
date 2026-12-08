@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import importlib.util
 import json
+import shutil
 import tempfile
 import unittest
 from datetime import timedelta
@@ -85,6 +86,39 @@ class ReferenceContractTests(unittest.TestCase):
             )
             self.assertEqual(
                 ["preflight.md", "roles.md", "worktree.md"], SYNC.referenced_names(skill_dir)
+            )
+
+    def test_own_skill_prefixed_reference_paths_are_local_dependencies(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            skill_dir = Path(temporary) / "mega-build"
+            (skill_dir / "references").mkdir(parents=True)
+            (skill_dir / "SKILL.md").write_text(
+                "See `mega-build/references/finalize.md` and "
+                "`~/.claude/skills/mega-build/references/roles.md`, but not "
+                "`mega-auto/references/setup.md`.\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(["finalize.md", "roles.md"], SYNC.referenced_names(skill_dir))
+
+    def test_unresolved_references_are_reported_per_file(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            shutil.copytree(ROOT / "shared", root / "shared")
+            for skill in ("mega-auto", "mega-build", "mega-mind", "mega-plan", "mega-review"):
+                shutil.copytree(ROOT / skill, root / skill)
+            target = root / "mega-plan" / "SKILL.md"
+            target.write_text(
+                target.read_text(encoding="utf-8")
+                + "\nRead `references/absent-one.md` and `references/absent-two.md`.\n",
+                encoding="utf-8",
+            )
+            errors = [e for e in SYNC.layout_errors(root) if e.startswith("unresolved local reference")]
+            self.assertEqual(
+                [
+                    "unresolved local reference: mega-plan/SKILL.md -> references/absent-one.md",
+                    "unresolved local reference: mega-plan/SKILL.md -> references/absent-two.md",
+                ],
+                errors,
             )
 
     def test_unregistered_generated_reference_is_reported(self):

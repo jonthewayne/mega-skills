@@ -55,8 +55,8 @@ round 1, resumes, adversarial — hands `{PLAN_VIEW_PATH}`, never `{PLAN_FILE_PA
 
 ### Round 1 — reviewer reviews everything (fresh session)
 
-1. **Snapshot before spawning:** capture `BEFORE="$(git status --porcelain; git rev-parse HEAD)"` before
-   spawning the reviewer, using the worktree-snapshot check in `host-adapter.md`.
+1. **Snapshot before spawning:** capture the content-sensitive `BEFORE` fingerprint before spawning the reviewer,
+   using the worktree-snapshot check in `host-adapter.md`.
 2. Spawn the fresh reviewer with the prompt below.
 3. **Validate after the verdict:** compare the worktree status and `HEAD` with `BEFORE`; on a mismatch,
    discard the verdict and log `PROTOCOL VIOLATION: reviewer modified the worktree — discard this round`.
@@ -123,8 +123,8 @@ green before the next round. **Land it, don't gold-plate** — fix what the plan
 
 ### Round 2+ — resume the SAME reviewer
 
-1. **Snapshot before resuming:** capture `BEFORE="$(git status --porcelain; git rev-parse HEAD)"` before
-   resuming the reviewer, using the worktree-snapshot check in `host-adapter.md`.
+1. **Snapshot before resuming:** capture the content-sensitive `BEFORE` fingerprint before resuming the reviewer,
+   using the worktree-snapshot check in `host-adapter.md`.
 2. Resume the same reviewer with the prompt below.
 3. **Validate after the verdict:** compare the worktree status and `HEAD` with `BEFORE`; on a mismatch,
    discard the verdict and log `PROTOCOL VIOLATION: reviewer modified the worktree — discard this round`.

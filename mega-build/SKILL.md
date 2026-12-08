@@ -28,7 +28,7 @@ apply.
 Run `references/preflight.md` (host, **roles**, demand-driven spawned-launch capability, CE + gstack,
 auto-compaction). Resolve the
 `builder` + `code-reviewer` roles per `references/roles.md` (model/effort per phase, natural-language or grammar,
-manifest/capability-driven defaults), resolve and print the independent internal-subagent model/effort/context policy,
+host-inherited writer, routed default + high reviewer), resolve and print the independent internal-subagent model/effort/context policy,
 and resolve the reviewer invocation per `references/host-adapter.md` (cross-model by default; solo fallback
 auto-detected and surfaced).
 

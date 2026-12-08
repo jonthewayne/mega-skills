@@ -89,7 +89,8 @@ probes, and rewrite v2 evidence. If a cached capability is contradicted, fix/sur
 
 The skill is host-agnostic. Determine the host once, up front:
 
-- If `$CODEX_SESSION_ID` or `$CODEX_SANDBOX` is set in the environment → **host = Codex**.
+- If `$CODEX_THREAD_ID` (or `$CODEX_CI`) is set in the environment → **host = Codex**. Never key on
+  `CODEX_SESSION_ID` or `CODEX_SANDBOX`; `host-adapter.md` records why.
 - Otherwise → **host = Claude**.
 
 Record `HOST` (`claude` | `codex`). Everything host-specific (which CLI builds, which CLI is the
@@ -97,16 +98,20 @@ cross-model reviewer) flows from this. See `host-adapter.md`.
 
 ## 2. Resolve roles and required spawned launch specs
 
-Per `roles.md`, resolve the run's roles before anything else runs:
+Per `roles.md`, resolve the run's roles before anything else runs. In caller-owned mode the caller's binding is
+authoritative: `REQUIRED_SPAWNED_LAUNCHES` is empty, so skip the reviewer-default and solo rewrite below and all
+of §5/§5a.
 
 - Parse **inline overrides** (`<role>=<cli>[/<model>[/<effort>]]`) and/or the **natural-language** phrasing
   ("plan with Fable", "build with Codex on high", "review the build with Sonnet to save tokens"; the word
   "delegate" resolves to `builder=<the CLI opposite the host>`).
-- **Fill omissions:** writer → host CLI + the model resolved by the current host or caller capability record;
+- **Fill omissions:** writer → host CLI + the host session's model **and effort** (the caller's binding in
+  caller-owned mode);
   reviewer → the **opposite CLI of its phase's writer**; omitted model → the default resolved by `model-routing`
   or the host CLI's configured default in standalone mode (ask if unprovable), or the caller's binding in
-  caller-owned mode; omitted effort → **`high`** in standalone mode. Never encode a moving `latest` alias or a
-  vendor-specific fallback.
+  caller-owned mode; omitted effort → **`high`** for reviewers and for explicit roles that name a CLI or
+  model without an effort, in standalone mode. An unset writer keeps the host's effort and is never silently
+  upgraded. Never encode a moving `latest` alias or a vendor-specific fallback.
 - **Resolve the default opposite-provider reviewer before enforcing or printing the final roles.** A lightweight
   binary-presence lookup is enough: `command -v claude`; for Codex, `command -v codex`, then the executable
   `/Applications/ChatGPT.app/Contents/Resources/codex`. Record the exact successful path as `CLAUDE_BIN` or
@@ -206,7 +211,9 @@ optional workflow layer:
 | Durable learning | `ce-compound` | optional | Finalization only |
 | Simplification | `ce-simplify-code` | optional | Mega in standalone; caller owns simplify scheduling in caller-owned mode and Mega returns a bounded request/result |
 
-Probe by capability name. Missing required capabilities produce a typed incompatibility. Missing optional
+Probe by capability name. Missing required capabilities produce a typed incompatibility. The version floor is a
+hard gate for caller-owned runs only, because that contract was tested at the floor; a standalone run on an older
+install records a warning and continues when every required capability probes present by name. Missing optional
 capabilities are recorded once and use Mega's documented fallback; they never launch a duplicate reviewer,
 dogfood run, worktree, or parallelism loop.
 
@@ -391,7 +398,7 @@ remote/phone/headless sessions. Probe in this order and record the result in the
    sandbox). **Never default to it: it drives the user's ACTUAL browser** — tabs opening under their hands
    while they work. Don't be lazy about "needs a real session": attempt login inside agent-browser first;
    switch only after an observable wall (2FA / bot-detection / unscriptable SSO), and name it. Availability limits: host apps are **Apple-Silicon-only** (an Intel host can never have
-   this path — the cache's `inChromePossible:false` is permanent), extension must be installed + connected
+   this path — record `inChromePossible:false` as host evidence in the v2 cache), extension must be installed + connected
    (`list_connected_browsers` on a Claude host). Install links if the user asks for this path:
    [Claude in Chrome](https://code.claude.com/docs/en/chrome) ·
    [Codex Chrome extension](https://developers.openai.com/codex/app/chrome-extension) *(not in EU/UK)*.
