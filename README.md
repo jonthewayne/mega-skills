@@ -38,7 +38,7 @@ The guiding principle is **compose, don't rebuild:**
 
 `mega-skills` are thin conductors over those, and own only the **three primitives nobody else does well:**
 
-1. **A cross-model convergence loop** — iterate `fix → the *other* model re-reviews → repeat until clean`, against the plan as spec. CE has no Codex; gstack's Codex is one-shot. This iterate-until-clean, second-model loop is the unique asset.
+1. **A cross-model convergence loop** — iterate `fix → the *other* model re-reviews → repeat until clean`, against the plan as spec. Current CE code review is advisory/one-pass; Mega owns the bounded, same-reviewer-until-clean loop.
 2. **A production-readiness honesty gate** — an explicit final step that asks the agent, in plain terms, *"Truly done and prod-ready? Is there anything you left undone you could finish right now?"* — and loops back on the answer.
 3. **Stack-agnostic test/typecheck detection** — runs *whatever the repo uses*, inferred by reading the codebase, so the same skill works on a plain-JS repo and a TypeScript+Convex repo with zero edits.
 
@@ -62,13 +62,13 @@ Every skill resolves four **roles**, each an independent `(CLI, model, effort)` 
 
 | Role | Phase | Default |
 |------|-------|---------|
-| `planner` | authors the plan | host CLI + latest model |
+| `planner` | authors the plan | host CLI + capability-record default |
 | `plan-reviewer` | critiques the plan | **opposite CLI of the `planner`** |
-| `builder` | implements / applies fixes | host CLI + latest model |
+| `builder` | implements / applies fixes | host CLI + capability-record default |
 | `code-reviewer` | reviews the diff | **opposite CLI of the `builder`** |
 
 - **Cross-model review is automatic.** A reviewer always defaults to the *opposite CLI of that phase's writer* — no model grades its own homework — so building with any model still gets an independent cross-model review. (`reviewer ≠ writer` is enforced; **solo** only when the other CLI isn't installed.)
-- **Defaults track the latest.** An omitted model → that CLI's latest (`claude-opus-4-8` / `gpt-5.5`); omitted effort → `high`. Set nothing and it behaves exactly as before: host writes, opposite reviews.
+- **Defaults come from the current capability record.** An omitted model or effort uses the host/caller's configured default; no moving `latest` alias or silent effort upgrade is hard-coded. Standalone still defaults to host writes, opposite reviews.
 - **`planner` and `builder` are independent** — choosing who plans never implies who builds.
 - **Say it naturally, or use the grammar** `role=cli/model/effort`:
 
@@ -331,7 +331,7 @@ Each skill is a **self-contained directory** (`mega-build/SKILL.md` + a `referen
 
 - `preflight.md` — host + exact spawned-launch resolution, dependency checks (including browser evidence and
   adopted compaction settings), and demand-driven subscription-auth proof.
-- `roles.md` — the per-phase model layer: the four roles (`planner`/`plan-reviewer`/`builder`/`code-reviewer`), the `role=cli/model/effort` grammar + natural-language front-end, latest/high defaults, `reviewer ≠ writer` enforcement, and `delegate`-is-retired.
+- `roles.md` — the per-phase model layer: the four roles (`planner`/`plan-reviewer`/`builder`/`code-reviewer`), the `role=cli/model/effort` grammar + natural-language front-end, capability-record defaults, `reviewer ≠ writer` enforcement, and `delegate`-is-retired.
 - `host-adapter.md` — the cross-host invocation: how to call the *other* CLI as an **author** (the writer adapter — write-to-disk artifact contract, verify-non-empty) or a **reviewer**, and resume it across rounds (`codex exec` / `claude -p`); the reviewer is always the opposite of the phase's writer.
 - `stack-detect.md` — the stack-agnostic detect-and-run routine.
 - `plan-selection.md` — target selection, the plan-status lifecycle, the plan **baseline stamp**, the resumable run log.

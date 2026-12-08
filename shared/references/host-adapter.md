@@ -1,0 +1,223 @@
+# Shared module: Host adapter (invoking a role in a spawned CLI — author, review, resume)
+
+Resolves how to **call a spawned CLI** for any role that runs **outside the current thread** — a **different CLI**,
+*or the **same CLI at a different model/effort***, as an **author** (the writer adapter) or a **reviewer** — and how
+to **resume** a reviewer across rounds. The role *model* (who does each phase, the config grammar, defaults,
+natural language) lives in `roles.md`; this module is the *invocation*.
+
+## Orchestration ownership gate
+
+Resolve the run mode before resolving a launch. In **standalone** mode Mega Skills owns the workflow conductor and
+may invoke the host's CE capabilities, its independent reviewer lane, browser evidence, and selected worktree
+policy. In **caller-owned** mode the caller (Prism) is the sole controller: it supplies the role bindings and owns
+launching, model/harness/funding selection, retries, cancellation, and serial/parallel scheduling. Mega Skills
+returns bounded assignment requests, findings, evidence, and typed handoffs; it must not spawn a second controller,
+choose a replacement model, or start a nested reviewer, dogfood, or worktree loop.
+
+The ownership split is intentionally narrow and auditable:
+
+| Concern | Standalone owner | Caller-owned owner |
+|---|---|---|
+| workflow lifecycle and phase routing | Mega Skills | caller |
+| role/model/harness/funding binding | Mega Skills + manifest/preflight | caller |
+| reviewer launch and retry | Mega Skills | caller; Mega validates the binding only |
+| browser dogfood and evidence decision | Mega Skills' finalize gate | caller; Mega returns an evidence request/result |
+| worktree creation/landing | Mega Skills when opted in | caller; Mega declares required scope |
+| serial/parallel policy | Mega Skills' worktree/CE unit checks | caller |
+
+This is a boundary, not a second protocol implementation. Use the versioned caller-owned envelope/result contract
+when present; if a required binding or capability is missing, return its typed unavailable/needs-human result rather
+than falling through to standalone defaults.
+
+## Precondition — prove only the launch this run will spawn
+
+After role resolution (or `mega-mind` target/transport selection) and the invocation decision below, every
+distinct spawned launch spec — resolved executable, model, effort, cwd, and sanitized environment/provider
+config — must pass `preflight.md` §5's minimal real inference **once for this mega run, from the exact
+launching environment**. The real author/reviewer/resume call must reuse that same subscription-only launch spec;
+do not probe with API/gateway variables removed and then invoke with them inherited. Do not probe an unused
+provider. A successful desktop/Keychain-backed probe is enough; headless token setup is only remediation when a
+required detached CLI cannot authenticate.
+
+## Which CLI runs a role — an invocation decision, not just host-vs-other
+
+- **Standalone reviewers are ALWAYS a separate resumable session** (`codex exec` / `claude -p`) — never the current
+  host thread, so the reviewer is independent and is never the writer's own thread. This holds even when the
+  reviewer's CLI == host: **solo** mode still uses a separate same-model thread. In caller-owned mode the caller
+  launches the reviewer; Mega Skills emits the bounded review request and never launches a second reviewer itself.
+- **Run mode drives this — and it is NOT the `auto` flag.** `auto`/`auto pr` only change *commit/PR* behavior; a
+  `mega-build auto` run is still **interactive** (a human is watching). Run mode = **interactive** (`mega-plan`,
+  `mega-build`, `mega-review` — a human is present) vs **unattended** (`mega-auto`, or a deliberately-headless
+  `claude -p`/`codex exec` worker — no human). **Every writer phase resolves its role, then runs this decision**
+  (including a same-CLI, different-model/effort mismatch — don't assume the host builds in-thread).
+- **In standalone mode, a writer role runs in the current host thread ONLY when its CLI == host AND its model AND effort already
+  match the current session.** Otherwise the requested model/effort is honored via the **writer adapter** below —
+  *how* depends on run mode:
+  - **Interactive: SURFACE it, don't silently sub-thread.** For a host-CLI writer whose **model _or_ effort**
+    differs from the session, **stop and ask the user to switch this thread** to the requested setting — e.g.
+    *"The resolved planner binding differs from this thread. Switch the thread to the resolved setting so it plans
+    here, interactively."* Native-in-thread is strongly preferred for **interactive-authoring phases** (notably
+    `mega-plan`'s `planner`) where the gates/clarifying-questions/draft-shaping only work in your live thread. If
+    the setting **can't be matched in-thread** (e.g. the thread exposes no effort control, or current effort is
+    unknown), say so and offer the headless sub-process as the fallback — never silently proceed at the wrong
+    setting.
+  - **Unattended (no human to switch):** spawn the correctly-configured `codex exec` / `claude -p` at the
+    requested `--model` + effort. It does **not** silently run as the session's model. (Reviewers always spawn
+    independently in standalone mode — see above.)
+- **In caller-owned mode, skip this local launch decision.** The caller supplies the exact launch binding and
+  chooses whether/where to run it. Mega Skills returns the bounded work order and verifies the binding; it never
+  creates a hidden child session to repair a missing or mismatched binding.
+- **The cross-model reviewer defaults to the opposite CLI of the writer of that phase** (`plan-reviewer` with
+  `planner`, `code-reviewer` with `builder`). Opposite CLI present → cross-model (the default); absent → **solo**.
+  `roles.md` picks the model; this module makes the call and keeps the reviewer off the writer's thread.
+
+| Writer CLI | Cross-model reviewer CLI | Author call (host thread only if writer==host & model+effort match) | Reviewer call |
+|------------|--------------------------|---------------------------------------------------------------|---------------|
+| `claude` | `codex` | current thread, else `claude -p` | `codex exec` |
+| `codex`  | `claude` | current thread, else `codex exec` | `claude -p` |
+
+- **Persistence is a resolved host capability, not a model promise.** `/goal` or an equivalent continuation facility
+  attaches to the launching session, not to an arbitrary role. Probe the selected host/worker before relying on it;
+  spawned calls must use the conductor's checkpoint/resume contract when the capability is absent. Caller-owned
+  runs use the caller's lifecycle and resume policy, never a nested `/goal` or PM loop.
+
+## Writer adapter — authoring a phase in a spawned CLI (write-to-disk contract)
+
+Used whenever a writer phase runs **outside the current thread** — either a **different CLI**, or the **same CLI at
+a different model/effort** (in an **unattended** run, *or* an **interactive** run where the user accepted this
+subprocess fallback instead of switching the thread). The spawned CLI **authors the artifact on disk** and the
+host re-reads it. **Stdout is a log, never the deliverable.** (Dogfooded both directions — see any
+`mega-auto`/`mega-build` build log Gate 0.)
+
+```bash
+# Codex authors (from a Claude host, or a Codex-native builder): writes the file, then the host reads it.
+# Preflight already rejected API-key login, custom model_provider, and openai_base_url.
+env -u OPENAI_API_KEY -u OPENAI_BASE_URL "$CODEX_BIN" exec -m <model> -c model_provider=openai \
+  -c model_reasoning_effort=<effort> -s workspace-write -C <worktree> \
+  "<author prompt naming the exact output path>" < /dev/null
+#   -s workspace-write  REQUIRED to write.   < /dev/null  MANDATORY (else it blocks on stdin).
+#   --skip-git-repo-check  only if <worktree> is not a git repo (a real worktree is → normally omit).
+
+# Claude authors (from a Codex host): run with cwd inside the worktree.
+env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN -u ANTHROPIC_BASE_URL \
+  -u CLAUDE_CODE_USE_BEDROCK -u CLAUDE_CODE_USE_MANTLE -u CLAUDE_CODE_USE_VERTEX \
+  -u CLAUDE_CODE_USE_FOUNDRY -u CLAUDE_CODE_USE_ANTHROPIC_AWS \
+  "$CLAUDE_BIN" -p --model <model> [--effort <level>] --permission-mode acceptEdits \
+  "<author prompt naming the exact output path>" < /dev/null
+#   --permission-mode acceptEdits  REQUIRED — without it `claude -p` returns exit 0 and writes NOTHING (silent-empty trap).
+```
+
+- **Verify the artifact, never the exit code.** After authoring, assert the target file **exists and is
+  non-empty** before carrying it forward — the Claude silent-empty case exits 0 with no file. Hard rule.
+- Keep the author prompt self-contained (it doesn't share your context): name the output path, the plan/task, and
+  the exact deliverable.
+- **`builder`-role authoring only — two extra contract items** (they do NOT apply to a spawned `planner`, which
+  may fan out research and records plan-time assumptions in the plan itself):
+  - **Decision entries are a second required output.** The prompt names the run's **decision ledger path** (the
+    conductor resolved it at run start — `plan-selection.md`) and requires an entry per spec-silent judgment
+    call (choice · alternative · falsifier), or an explicit `none`; the verify step checks the ledger alongside
+    the code artifact — stdout is never the carrier. IDs are assigned later by the audit phase, not the builder.
+    (A review-only fixer reports only the decisions in its own fixes.)
+  - **The spawned builder is subordinate.** The prompt states: do the work order yourself and report back — do
+    not re-delegate the whole order. (Scoped to the work order: this does not bar `ce-work`'s unit
+    parallelization, which the pack itself relies on, nor read-only review subagents.)
+
+## Standalone reviewer is a resumable session — never a one-shot in-session subagent
+
+In standalone mode, spawn the reviewer as a separate process and **resume the same session each round** so it keeps
+context and intent. Do **not** use an in-session Task/Agent subagent for the loop — those are one-shot and can't be
+resumed. In caller-owned mode, return the review request to the caller and let its harness provide the equivalent
+resumable session; the same reviewer-is-independent invariant still applies.
+
+### Codex as reviewer
+
+```bash
+# Round 1 — fresh session:
+env -u OPENAI_API_KEY -u OPENAI_BASE_URL "$CODEX_BIN" exec -m <model> -c model_provider=openai \
+  -c model_reasoning_effort=<effort> "<REVIEW PROMPT>"
+
+# Round 2+ — resume the SAME session:
+env -u OPENAI_API_KEY -u OPENAI_BASE_URL \
+  "$CODEX_BIN" exec resume --last -c model_provider=openai "<FOLLOW-UP PROMPT>"
+```
+
+> **`codex exec resume` rejects the *session-shape* flags.** It **inherits** the original session's cwd + sandbox
+> and **rejects** `-C` (cwd) / `-s` (sandbox) — put those on the **round-1** `codex exec` only; carrying them into
+> resume out of habit errors out (an easy, non-obvious failure). It **does** still accept `-c <key=value>` (config
+> override), `-m <model>`, and `--dangerously-bypass-approvals-and-sandbox` (verified via `codex exec resume
+> --help`, 0.140.x) — so "no flags at all" is too strong; it's specifically `-C`/`-s` that don't carry. Simplest
+> habit: pass just `--last` (or the id) + the prompt unless you mean to override.
+
+### Claude as reviewer
+
+```bash
+# Round 1 — fresh session (run from the repo root so the session binds to this cwd):
+env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN -u ANTHROPIC_BASE_URL \
+  -u CLAUDE_CODE_USE_BEDROCK -u CLAUDE_CODE_USE_MANTLE -u CLAUDE_CODE_USE_VERTEX \
+  -u CLAUDE_CODE_USE_FOUNDRY -u CLAUDE_CODE_USE_ANTHROPIC_AWS \
+  "$CLAUDE_BIN" -p --model <model> [--effort <level>] "<REVIEW PROMPT>"
+
+# Round 2+ — continue the SAME session:
+env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN -u ANTHROPIC_BASE_URL \
+  -u CLAUDE_CODE_USE_BEDROCK -u CLAUDE_CODE_USE_MANTLE -u CLAUDE_CODE_USE_VERTEX \
+  -u CLAUDE_CODE_USE_FOUNDRY -u CLAUDE_CODE_USE_ANTHROPIC_AWS \
+  "$CLAUDE_BIN" -p --continue "<FOLLOW-UP PROMPT>"
+```
+
+> **Timeout — don't assume the `timeout` binary exists.** macOS has no `timeout` by default (it's `gtimeout`
+> from coreutils, if installed). Prefer the harness's own per-call timeout (e.g. the Bash tool's `timeout`
+> parameter). If you want a shell-level cap, use `gtimeout 180 …` only after checking `command -v gtimeout`;
+> otherwise run the call plain and rely on the harness timeout. A large round-1 holistic review can legitimately
+> take several minutes — give it room, then tighten later rounds.
+
+> `--last` (Codex) / `--continue` (Claude) resume the most recent session in this directory. If you run other
+> headless sessions concurrently in the same repo, capture the session id from round 1 instead and resume by id
+> (`codex exec resume <UUID> …` / `claude -p --resume <session_id> …`).
+
+## Execution discipline (applies to every reviewer call)
+
+- **Foreground only, with a ~180s timeout.** Never background the reviewer or poll for it — that pattern stalls
+  when the output isn't flushed. If it doesn't finish in ~3 min, kill it and re-run with a tighter prompt.
+- **Never `sleep`/poll** for a reviewer process.
+- **Long-running spawned calls (a delegated author/builder) — verify PROGRESS, not liveness.** The ~180s rule is
+  for a *reviewer*; a delegated author/builder (`codex exec` / `ce-work mode:return-to-caller`) can legitimately run for a
+  long time, so you can't just short-timeout it. A current CE delegated build uses
+  `ce-work mode:return-to-caller` and returns its typed implementation envelope to the orchestration owner.
+  But **alive ≠ producing**: a model call can hang — process alive,
+  turn "open," yet **zero output, no tool calls, no error, no rate-limit** — for *hours* (a real incident: a
+  `codex exec` builder printed its banner, produced nothing, and sat 6.5h). So for any long call, confirm it is
+  **producing** — its output/log is **growing** and/or files are **changing** — within a bounded window. **Alive
+  but silent past `T_hang` (~10–15 min) with no error/limit = *suspected* hung — don't kill on the timer alone**
+  (a compile / test suite / large download / migration can legitimately emit nothing that long): **corroborate
+  first** (a **second silent window**, or **no child-process CPU/I·O** on the spawned pid via `ps`), then **kill
+  the process _tree_ (confirm it exited) + relaunch** and **positively verify output resumes** within a couple
+  minutes. Do **not** trust "still running" as progress. (Distinguish from a *provider rate-limit*, which shows an
+  actual limit/reset and IS a timed wait — never conflate a silent hang with a rate-limit, or the wait is
+  infinite. `mega-mind`'s `pm-loop.md` §4a is the watch-side twin.)
+- **Writer ≠ reviewer.** Whoever wrote/fixed the code (host, or the other CLI as the resolved writer) is never the
+  reviewer; the reviewer is a **separate session — the opposite CLI by default, or an explicitly-chosen different
+  model** (`roles.md`) — never the writer's own model/thread, and only reads + reports. Don't grade your own
+  homework — the loop ends when the *reviewer* says clean.
+- **Guard against a false "clean."** A real review cites specific files/lines/behaviors. If the reviewer returns
+  an empty, generic, or "I couldn't access the files" response, do **not** treat it as clean — the session may
+  lack read access or the prompt was too vague. Re-run with the explicit file list (and, for a Claude reviewer,
+  ensure read tools are available); only trust "No issues found" when prior rounds produced concrete,
+  file-grounded findings.
+- **Reviewer drift across rounds → latest review is authoritative, but SURFACE the conflict — don't silently
+  redo accepted work.** A resumed reviewer sometimes reverses itself: round N rejects a fix round N-1 explicitly
+  accepted. The later review wins — re-examining everything each round is the point — but a reversal of
+  *previously-accepted* work is not a routine finding: **say so to the user** ("round 3 now wants X where round 2
+  accepted Y — switching, here's why") before churning, rather than quietly undoing landed, agreed work. The user
+  may know which way is right, and silent oscillation is how the loop burns its ≤3/5 budget. (If two rounds
+  genuinely deadlock on the same point, that's the 5-pass STOP.)
+
+## Hard-failure handling
+
+If a reviewer or author call hard-fails (CLI error, auth expiry/401, can't-start), or any required spawned role
+can't start — **checkpoint, STOP, and surface to the user**. Never retry an authentication failure in a loop,
+silently downgrade to solo, or switch providers after roles have resolved; return to `preflight.md` §5 and rerun
+its real probe after the user repairs auth. **A `subscription/provider
+rate-limit` is mode-specific, not a blanket STOP:** an *interactive* call **stops + surfaces** (you decide); a
+*supervised `mega-mind` worker* enters the `pm-loop.md` §5a **cooldown** (wait for reset → auto-resume, no
+hand-typed "keep going"); an *unattended conductor* **checkpoints + parks or waits** per its contract. Everything
+else STOPs. Checkpoint loop state in the `-log.md` (see `plan-selection.md`) so the run resumes where it left off.

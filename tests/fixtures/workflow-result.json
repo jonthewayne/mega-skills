@@ -1,0 +1,5 @@
+{
+  "schema": "prism.workflow-result/v1", "caller_id": "prism-local", "run_id": "run-golden",
+  "phase": { "phase_id": "verify-1", "phase": "blocked", "attempt": 1 }, "assignment_requests": [],
+  "handoff": { "disposition": "capability_unavailable", "summary": "Native desktop input is unavailable on this host.", "evidence_refs": [], "missing_capability": "native_desktop_input", "remaining_steps": ["Complete the native dialog manually and attach a screenshot receipt."] }
+}

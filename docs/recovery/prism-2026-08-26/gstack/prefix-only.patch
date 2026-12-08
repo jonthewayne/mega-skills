@@ -1,0 +1,572 @@
+diff --git a/autoplan/SKILL.md b/autoplan/SKILL.md
+index 49db38f..9e2429f 100644
+--- a/autoplan/SKILL.md
++++ b/autoplan/SKILL.md
+@@ -1,5 +1,5 @@
+ ---
+-name: autoplan
++name: gstack-autoplan
+ preamble-tier: 3
+ version: 1.0.0
+ description: Auto-review pipeline — reads the full CEO, design, eng, and DX review skills from disk and runs them sequentially with auto-decisions using 6 decision principles. (gstack)
+diff --git a/benchmark-models/SKILL.md b/benchmark-models/SKILL.md
+index 9ea455a..32f2e0f 100644
+--- a/benchmark-models/SKILL.md
++++ b/benchmark-models/SKILL.md
+@@ -1,5 +1,5 @@
+ ---
+-name: benchmark-models
++name: gstack-benchmark-models
+ preamble-tier: 1
+ version: 1.0.0
+ description: Cross-model benchmark for gstack skills. (gstack)
+diff --git a/benchmark/SKILL.md b/benchmark/SKILL.md
+index 6aacca4..6116d91 100644
+--- a/benchmark/SKILL.md
++++ b/benchmark/SKILL.md
+@@ -1,5 +1,5 @@
+ ---
+-name: benchmark
++name: gstack-benchmark
+ preamble-tier: 1
+ version: 1.0.0
+ description: Performance regression detection using the browse daemon. (gstack)
+diff --git a/browse/SKILL.md b/browse/SKILL.md
+index 26816be..6da423f 100644
+--- a/browse/SKILL.md
++++ b/browse/SKILL.md
+@@ -1,5 +1,5 @@
+ ---
+-name: browse
++name: gstack-browse
+ preamble-tier: 1
+ version: 1.1.0
+ description: Fast headless browser for QA testing and site dogfooding. (gstack)
+diff --git a/canary/SKILL.md b/canary/SKILL.md
+index b72b993..2f0f9c2 100644
+--- a/canary/SKILL.md
++++ b/canary/SKILL.md
+@@ -1,5 +1,5 @@
+ ---
+-name: canary
++name: gstack-canary
+ preamble-tier: 2
+ version: 1.0.0
+ description: Post-deploy canary monitoring. (gstack)
+diff --git a/careful/SKILL.md b/careful/SKILL.md
+index c646c8b..07ebf90 100644
+--- a/careful/SKILL.md
++++ b/careful/SKILL.md
+@@ -1,5 +1,5 @@
+ ---
+-name: careful
++name: gstack-careful
+ version: 0.1.0
+ description: Safety guardrails for destructive commands. (gstack)
+ triggers:
+diff --git a/codex/SKILL.md b/codex/SKILL.md
+index cd40e07..8170864 100644
+--- a/codex/SKILL.md
++++ b/codex/SKILL.md
+@@ -1,5 +1,5 @@
+ ---
+-name: codex
++name: gstack-codex
+ preamble-tier: 3
+ version: 1.0.0
+ description: OpenAI Codex CLI wrapper — three modes. (gstack)
+diff --git a/context-restore/SKILL.md b/context-restore/SKILL.md
+index 11b95b4..131b7bf 100644
+--- a/context-restore/SKILL.md
++++ b/context-restore/SKILL.md
+@@ -1,5 +1,5 @@
+ ---
+-name: context-restore
++name: gstack-context-restore
+ preamble-tier: 2
+ version: 1.0.0
+ description: Restore working context saved earlier by /context-save. (gstack)
+diff --git a/context-save/SKILL.md b/context-save/SKILL.md
+index c135352..a1bceef 100644
+--- a/context-save/SKILL.md
++++ b/context-save/SKILL.md
+@@ -1,5 +1,5 @@
+ ---
+-name: context-save
++name: gstack-context-save
+ preamble-tier: 2
+ version: 1.0.0
+ description: Save working context. (gstack)
+diff --git a/cso/SKILL.md b/cso/SKILL.md
+index 9843d26..c2f0d45 100644
+--- a/cso/SKILL.md
++++ b/cso/SKILL.md
+@@ -1,5 +1,5 @@
+ ---
+-name: cso
++name: gstack-cso
+ preamble-tier: 2
+ version: 2.0.0
+ description: Chief Security Officer mode. (gstack)
+diff --git a/design-consultation/SKILL.md b/design-consultation/SKILL.md
+index 2ecca91..9d06fb1 100644
+--- a/design-consultation/SKILL.md
++++ b/design-consultation/SKILL.md
+@@ -1,5 +1,5 @@
+ ---
+-name: design-consultation
++name: gstack-design-consultation
+ preamble-tier: 3
+ version: 1.0.0
+ description: "Design consultation: understands your product, researches the landscape, proposes a complete design system (aesthetic, typography, color, layout, spacing, motion), and generates font+color preview... (gstack)"
+diff --git a/design-html/SKILL.md b/design-html/SKILL.md
+index 78a0bc9..af0774f 100644
+--- a/design-html/SKILL.md
++++ b/design-html/SKILL.md
+@@ -1,5 +1,5 @@
+ ---
+-name: design-html
++name: gstack-design-html
+ preamble-tier: 2
+ version: 1.0.0
+ description: "Design finalization: generates production-quality Pretext-native HTML/CSS. (gstack)"
+diff --git a/design-review/SKILL.md b/design-review/SKILL.md
+index 6aa6272..82c9f7a 100644
+--- a/design-review/SKILL.md
++++ b/design-review/SKILL.md
+@@ -1,5 +1,5 @@
+ ---
+-name: design-review
++name: gstack-design-review
+ preamble-tier: 4
+ version: 2.0.0
+ description: "Designer's eye QA: finds visual inconsistency, spacing issues, hierarchy problems, AI slop patterns, and slow interactions — then fixes them. (gstack)"
+diff --git a/design-shotgun/SKILL.md b/design-shotgun/SKILL.md
+index 18506be..ac10399 100644
+--- a/design-shotgun/SKILL.md
++++ b/design-shotgun/SKILL.md
+@@ -1,5 +1,5 @@
+ ---
+-name: design-shotgun
++name: gstack-design-shotgun
+ preamble-tier: 2
+ version: 1.0.0
+ description: "Design shotgun: generate multiple AI design variants, open a comparison board, collect structured feedback, and iterate. (gstack)"
+diff --git a/devex-review/SKILL.md b/devex-review/SKILL.md
+index 990755b..de12c33 100644
+--- a/devex-review/SKILL.md
++++ b/devex-review/SKILL.md
+@@ -1,5 +1,5 @@
+ ---
+-name: devex-review
++name: gstack-devex-review
+ preamble-tier: 3
+ version: 1.0.0
+ description: Live developer experience audit. (gstack)
+diff --git a/diagram/SKILL.md b/diagram/SKILL.md
+index 345a811..1abc0dc 100644
+--- a/diagram/SKILL.md
++++ b/diagram/SKILL.md
+@@ -1,5 +1,5 @@
+ ---
+-name: diagram
++name: gstack-diagram
+ version: 1.0.0
+ description: "Turn an English description (or mermaid source) into a diagram triplet: the source, an editable .excalidraw file you can open (gstack)"
+ allowed-tools:
+diff --git a/document-generate/SKILL.md b/document-generate/SKILL.md
+index b257ad7..ea66a43 100644
+--- a/document-generate/SKILL.md
++++ b/document-generate/SKILL.md
+@@ -1,5 +1,5 @@
+ ---
+-name: document-generate
++name: gstack-document-generate
+ preamble-tier: 2
+ version: 1.0.0
+ description: Generate missing documentation from scratch for a feature, module, or entire project. (gstack)
+diff --git a/document-release/SKILL.md b/document-release/SKILL.md
+index f6aef20..f967587 100644
+--- a/document-release/SKILL.md
++++ b/document-release/SKILL.md
+@@ -1,5 +1,5 @@
+ ---
+-name: document-release
++name: gstack-document-release
+ preamble-tier: 2
+ version: 1.0.0
+ description: Post-ship documentation update. (gstack)
+diff --git a/freeze/SKILL.md b/freeze/SKILL.md
+index d6ba29b..ba2bdf4 100644
+--- a/freeze/SKILL.md
++++ b/freeze/SKILL.md
+@@ -1,5 +1,5 @@
+ ---
+-name: freeze
++name: gstack-freeze
+ version: 0.1.0
+ description: Restrict file edits to a specific directory for the session. (gstack)
+ triggers:
+diff --git a/guard/SKILL.md b/guard/SKILL.md
+index d9ae63d..f5ce6ae 100644
+--- a/guard/SKILL.md
++++ b/guard/SKILL.md
+@@ -1,5 +1,5 @@
+ ---
+-name: guard
++name: gstack-guard
+ version: 0.1.0
+ description: "Full safety mode: destructive command warnings + directory-scoped edits. (gstack)"
+ triggers:
+diff --git a/health/SKILL.md b/health/SKILL.md
+index 9ba9bbb..91f61dd 100644
+--- a/health/SKILL.md
++++ b/health/SKILL.md
+@@ -1,5 +1,5 @@
+ ---
+-name: health
++name: gstack-health
+ preamble-tier: 2
+ version: 1.0.0
+ description: Code quality dashboard. (gstack)
+diff --git a/investigate/SKILL.md b/investigate/SKILL.md
+index 0e27f4d..e532ccd 100644
+--- a/investigate/SKILL.md
++++ b/investigate/SKILL.md
+@@ -1,5 +1,5 @@
+ ---
+-name: investigate
++name: gstack-investigate
+ preamble-tier: 2
+ version: 1.0.0
+ description: Systematic debugging with root cause investigation. (gstack)
+diff --git a/ios-clean/SKILL.md b/ios-clean/SKILL.md
+index d969640..641e875 100644
+--- a/ios-clean/SKILL.md
++++ b/ios-clean/SKILL.md
+@@ -1,5 +1,5 @@
+ ---
+-name: ios-clean
++name: gstack-ios-clean
+ preamble-tier: 3
+ version: 1.0.0
+ description: "Remove the DebugBridge SPM package and all #if DEBUG wiring from an iOS app. (gstack)"
+diff --git a/ios-design-review/SKILL.md b/ios-design-review/SKILL.md
+index 6a890f2..714bd34 100644
+--- a/ios-design-review/SKILL.md
++++ b/ios-design-review/SKILL.md
+@@ -1,5 +1,5 @@
+ ---
+-name: ios-design-review
++name: gstack-ios-design-review
+ preamble-tier: 3
+ version: 1.0.0
+ description: Visual design audit for iOS apps on real hardware. (gstack)
+diff --git a/ios-fix/SKILL.md b/ios-fix/SKILL.md
+index 464691b..c2efd86 100644
+--- a/ios-fix/SKILL.md
++++ b/ios-fix/SKILL.md
+@@ -1,5 +1,5 @@
+ ---
+-name: ios-fix
++name: gstack-ios-fix
+ preamble-tier: 3
+ version: 1.0.0
+ description: Autonomous iOS bug fixer. (gstack)
+diff --git a/ios-qa/SKILL.md b/ios-qa/SKILL.md
+index a57421d..93df5c7 100644
+--- a/ios-qa/SKILL.md
++++ b/ios-qa/SKILL.md
+@@ -1,5 +1,5 @@
+ ---
+-name: ios-qa
++name: gstack-ios-qa
+ preamble-tier: 3
+ version: 1.0.0
+ description: Live-device iOS QA for SwiftUI apps. (gstack)
+diff --git a/ios-sync/SKILL.md b/ios-sync/SKILL.md
+index a55b2a4..8aa55d0 100644
+--- a/ios-sync/SKILL.md
++++ b/ios-sync/SKILL.md
+@@ -1,5 +1,5 @@
+ ---
+-name: ios-sync
++name: gstack-ios-sync
+ preamble-tier: 3
+ version: 1.0.0
+ description: Regenerate the iOS debug bridge against the latest upstream gstack templates. (gstack)
+diff --git a/land-and-deploy/SKILL.md b/land-and-deploy/SKILL.md
+index f2c3e75..39da25c 100644
+--- a/land-and-deploy/SKILL.md
++++ b/land-and-deploy/SKILL.md
+@@ -1,5 +1,5 @@
+ ---
+-name: land-and-deploy
++name: gstack-land-and-deploy
+ preamble-tier: 4
+ version: 1.0.0
+ description: Land and deploy workflow. (gstack)
+diff --git a/landing-report/SKILL.md b/landing-report/SKILL.md
+index 3d33ab3..56c5636 100644
+--- a/landing-report/SKILL.md
++++ b/landing-report/SKILL.md
+@@ -1,5 +1,5 @@
+ ---
+-name: landing-report
++name: gstack-landing-report
+ version: 0.1.0
+ description: Read-only queue dashboard for workspace-aware ship. (gstack)
+ triggers:
+diff --git a/learn/SKILL.md b/learn/SKILL.md
+index 4266c1e..3d8f055 100644
+--- a/learn/SKILL.md
++++ b/learn/SKILL.md
+@@ -1,5 +1,5 @@
+ ---
+-name: learn
++name: gstack-learn
+ preamble-tier: 2
+ version: 1.0.0
+ description: Manage project learnings.
+diff --git a/make-pdf/SKILL.md b/make-pdf/SKILL.md
+index 832c24a..2f78bf5 100644
+--- a/make-pdf/SKILL.md
++++ b/make-pdf/SKILL.md
+@@ -1,5 +1,5 @@
+ ---
+-name: make-pdf
++name: gstack-make-pdf
+ preamble-tier: 1
+ version: 1.0.0
+ description: Turn any markdown file into a publication-quality PDF. (gstack)
+diff --git a/office-hours/SKILL.md b/office-hours/SKILL.md
+index b02ec8f..3424b4c 100644
+--- a/office-hours/SKILL.md
++++ b/office-hours/SKILL.md
+@@ -1,5 +1,5 @@
+ ---
+-name: office-hours
++name: gstack-office-hours
+ preamble-tier: 3
+ version: 2.0.0
+ description: YC Office Hours — two modes. (gstack)
+diff --git a/open-gstack-browser/SKILL.md b/open-gstack-browser/SKILL.md
+index 09ed561..ca8d7f2 100644
+--- a/open-gstack-browser/SKILL.md
++++ b/open-gstack-browser/SKILL.md
+@@ -1,5 +1,5 @@
+ ---
+-name: open-gstack-browser
++name: gstack-open-gstack-browser
+ version: 0.2.0
+ description: Launch GStack Browser — AI-controlled Chromium with the sidebar extension baked in.
+ triggers:
+diff --git a/pair-agent/SKILL.md b/pair-agent/SKILL.md
+index b6e1920..1f7bfd4 100644
+--- a/pair-agent/SKILL.md
++++ b/pair-agent/SKILL.md
+@@ -1,5 +1,5 @@
+ ---
+-name: pair-agent
++name: gstack-pair-agent
+ version: 0.1.0
+ description: Pair a remote AI agent with your browser. (gstack)
+ triggers:
+diff --git a/plan-ceo-review/SKILL.md b/plan-ceo-review/SKILL.md
+index 126c928..3b9035a 100644
+--- a/plan-ceo-review/SKILL.md
++++ b/plan-ceo-review/SKILL.md
+@@ -1,5 +1,5 @@
+ ---
+-name: plan-ceo-review
++name: gstack-plan-ceo-review
+ preamble-tier: 3
+ interactive: true
+ version: 1.0.0
+diff --git a/plan-design-review/SKILL.md b/plan-design-review/SKILL.md
+index baaba95..a11f4fb 100644
+--- a/plan-design-review/SKILL.md
++++ b/plan-design-review/SKILL.md
+@@ -1,5 +1,5 @@
+ ---
+-name: plan-design-review
++name: gstack-plan-design-review
+ preamble-tier: 3
+ interactive: true
+ version: 2.0.0
+diff --git a/plan-devex-review/SKILL.md b/plan-devex-review/SKILL.md
+index 3492fd5..2301449 100644
+--- a/plan-devex-review/SKILL.md
++++ b/plan-devex-review/SKILL.md
+@@ -1,5 +1,5 @@
+ ---
+-name: plan-devex-review
++name: gstack-plan-devex-review
+ preamble-tier: 3
+ interactive: true
+ version: 2.0.0
+diff --git a/plan-eng-review/SKILL.md b/plan-eng-review/SKILL.md
+index 5a20a22..bd27c31 100644
+--- a/plan-eng-review/SKILL.md
++++ b/plan-eng-review/SKILL.md
+@@ -1,5 +1,5 @@
+ ---
+-name: plan-eng-review
++name: gstack-plan-eng-review
+ preamble-tier: 3
+ interactive: true
+ version: 1.0.0
+diff --git a/plan-tune/SKILL.md b/plan-tune/SKILL.md
+index ecd2c8d..27b2d42 100644
+--- a/plan-tune/SKILL.md
++++ b/plan-tune/SKILL.md
+@@ -1,5 +1,5 @@
+ ---
+-name: plan-tune
++name: gstack-plan-tune
+ preamble-tier: 2
+ version: 1.0.0
+ description: "Self-tuning question sensitivity + developer psychographic for gstack (v1: observational). (gstack)"
+diff --git a/qa-only/SKILL.md b/qa-only/SKILL.md
+index ec2cea4..be7cb25 100644
+--- a/qa-only/SKILL.md
++++ b/qa-only/SKILL.md
+@@ -1,5 +1,5 @@
+ ---
+-name: qa-only
++name: gstack-qa-only
+ preamble-tier: 4
+ version: 1.0.0
+ description: Report-only QA testing. (gstack)
+diff --git a/qa/SKILL.md b/qa/SKILL.md
+index 4108212..9ef401e 100644
+--- a/qa/SKILL.md
++++ b/qa/SKILL.md
+@@ -1,5 +1,5 @@
+ ---
+-name: qa
++name: gstack-qa
+ preamble-tier: 4
+ version: 2.0.0
+ description: Systematically QA test a web application and fix bugs found. (gstack)
+diff --git a/retro/SKILL.md b/retro/SKILL.md
+index cb65e98..6fbc834 100644
+--- a/retro/SKILL.md
++++ b/retro/SKILL.md
+@@ -1,5 +1,5 @@
+ ---
+-name: retro
++name: gstack-retro
+ preamble-tier: 2
+ version: 2.0.0
+ description: Weekly engineering retrospective. (gstack)
+diff --git a/review/SKILL.md b/review/SKILL.md
+index 9ce97c0..97b2cea 100644
+--- a/review/SKILL.md
++++ b/review/SKILL.md
+@@ -1,5 +1,5 @@
+ ---
+-name: review
++name: gstack-review
+ preamble-tier: 4
+ version: 1.0.0
+ description: Pre-landing PR review. (gstack)
+diff --git a/scrape/SKILL.md b/scrape/SKILL.md
+index 54e1187..302f4c4 100644
+--- a/scrape/SKILL.md
++++ b/scrape/SKILL.md
+@@ -1,5 +1,5 @@
+ ---
+-name: scrape
++name: gstack-scrape
+ version: 1.0.0
+ description: Pull data from a web page. (gstack)
+ allowed-tools:
+diff --git a/setup-browser-cookies/SKILL.md b/setup-browser-cookies/SKILL.md
+index 53f24d0..a16720e 100644
+--- a/setup-browser-cookies/SKILL.md
++++ b/setup-browser-cookies/SKILL.md
+@@ -1,5 +1,5 @@
+ ---
+-name: setup-browser-cookies
++name: gstack-setup-browser-cookies
+ preamble-tier: 1
+ version: 1.0.0
+ description: Import cookies from your real Chromium browser into the headless browse session. (gstack)
+diff --git a/setup-deploy/SKILL.md b/setup-deploy/SKILL.md
+index 9765c37..ad9b9af 100644
+--- a/setup-deploy/SKILL.md
++++ b/setup-deploy/SKILL.md
+@@ -1,5 +1,5 @@
+ ---
+-name: setup-deploy
++name: gstack-setup-deploy
+ preamble-tier: 2
+ version: 1.0.0
+ description: Configure deployment settings for /land-and-deploy.
+diff --git a/setup-gbrain/SKILL.md b/setup-gbrain/SKILL.md
+index e6a0417..3bd6503 100644
+--- a/setup-gbrain/SKILL.md
++++ b/setup-gbrain/SKILL.md
+@@ -1,5 +1,5 @@
+ ---
+-name: setup-gbrain
++name: gstack-setup-gbrain
+ preamble-tier: 2
+ version: 1.0.0
+ description: "Set up gbrain for this coding agent: install the CLI, initialize a local PGLite or Supabase brain, register MCP, capture per-remote trust policy. (gstack)"
+diff --git a/ship/SKILL.md b/ship/SKILL.md
+index a8ebb77..f64f815 100644
+--- a/ship/SKILL.md
++++ b/ship/SKILL.md
+@@ -1,5 +1,5 @@
+ ---
+-name: ship
++name: gstack-ship
+ preamble-tier: 4
+ version: 1.0.0
+ description: "Ship workflow: detect + merge base branch, run tests, review diff, bump VERSION, update CHANGELOG, commit, push, create PR. (gstack)"
+diff --git a/skillify/SKILL.md b/skillify/SKILL.md
+index c3db38b..500e148 100644
+--- a/skillify/SKILL.md
++++ b/skillify/SKILL.md
+@@ -1,5 +1,5 @@
+ ---
+-name: skillify
++name: gstack-skillify
+ version: 1.0.0
+ description: Codify the most recent successful /scrape flow into a permanent browser-skill on disk. (gstack)
+ allowed-tools:
+diff --git a/spec/SKILL.md b/spec/SKILL.md
+index 89198cb..2113d54 100644
+--- a/spec/SKILL.md
++++ b/spec/SKILL.md
+@@ -1,5 +1,5 @@
+ ---
+-name: spec
++name: gstack-spec
+ version: 0.1.0
+ description: Turn vague intent into a precise, executable spec in five phases. (gstack)
+ allowed-tools:
+diff --git a/sync-gbrain/SKILL.md b/sync-gbrain/SKILL.md
+index eba49d4..f2d3eb3 100644
+--- a/sync-gbrain/SKILL.md
++++ b/sync-gbrain/SKILL.md
+@@ -1,5 +1,5 @@
+ ---
+-name: sync-gbrain
++name: gstack-sync-gbrain
+ preamble-tier: 2
+ version: 1.0.0
+ description: Keep gbrain current with this repo's code and refresh agent search guidance in CLAUDE.md. Wraps the gstack-gbrain-sync orchestrator with state (gstack)
+diff --git a/unfreeze/SKILL.md b/unfreeze/SKILL.md
+index a07f1cf..02bc10e 100644
+--- a/unfreeze/SKILL.md
++++ b/unfreeze/SKILL.md
+@@ -1,5 +1,5 @@
+ ---
+-name: unfreeze
++name: gstack-unfreeze
+ version: 0.1.0
+ description: Clear the freeze boundary set by /freeze, allowing edits to all directories again. (gstack)
+ triggers:

@@ -15,12 +15,20 @@ across subagents); reserve subagents for read-only review and genuinely-parallel
 
 > **`mega-build review-only` ≡ `mega-review`** — skip steps 1 + 1b (build + smoke), run steps 2→6. (Same shared modules; implement once.)
 
+## Orchestration owner
+
+Read `references/orchestration-owner.md` first. Standalone mode keeps the sequence below. In caller-owned mode,
+Prism alone dispatches/resumes workers and reviewers, selects serial or dependency-safe parallel waves, owns
+integration and worktrees, and persists progress. Mega Build returns unit graphs, bounded prompts, findings,
+assignment requests, and typed handoffs; it never self-spawns. The separate-reviewer and until-clean gates still
+apply.
+
 ## 0. Preflight & setup
 
 Run `references/preflight.md` (host, **roles**, demand-driven spawned-launch capability, CE + gstack,
 auto-compaction). Resolve the
 `builder` + `code-reviewer` roles per `references/roles.md` (model/effort per phase, natural-language or grammar,
-latest/high defaults) and the reviewer invocation per `references/host-adapter.md` (cross-model by default; solo
+manifest/capability-driven defaults) and the reviewer invocation per `references/host-adapter.md` (cross-model by default; solo
 fallback auto-detected and surfaced).
 
 ## 0b. Select the target + open the log
@@ -103,9 +111,10 @@ continuation merges + fast-forward-only updates local integration, then separate
   (The word "delegate" still works as a spoken synonym for `builder=<the other CLI>`.)
   - **When the `builder` resolves to the OTHER CLI**, its build/test runs **dev/local only** (never prod
     creds/DBs). A Codex builder uses sandbox `full-auto` (`-s workspace-write`, filesystem confined to the repo)
-    **with network enabled** (live tests + dogfooding hit remote dev services). Choose `full-auto` when
-    `ce-work-beta` prompts for sandbox mode (`work_delegate_sandbox: full-auto` in
-    `.compound-engineering/config.local.yaml`). Network needs `network_access = true` under
+    **with network enabled** (live tests + dogfooding hit remote dev services). Invoke current CE through
+    `ce-work mode:return-to-caller`, passing the resolved implementation engine and a durable run id; the
+    outer Mega/Prism owner retains simplify, review, dogfood, and shipping. Network needs
+    `network_access = true` under
     `[sandbox_workspace_write]` in `~/.codex/config.toml` — **check it first; if absent, tell the user and offer
     to set it** (a one-time global Codex setting), don't silently edit global config. Prod safety comes from
     dev-only creds, not network-off. Not `yolo`.

@@ -1,0 +1,36 @@
+{
+  "schema": "mega-skills.preflight-cache/v2",
+  "hostname": "fixture-host",
+  "arch": "x86_64",
+  "probe_time": "2026-08-26T00:00:00Z",
+  "manifest_revision": "2026-08-26.1",
+  "manifest_fingerprint": "sha256:9d192356a7e720979af7e0755d49b476fafd0549291f9d827fbde15c8dea69c3",
+  "dependency_revision": {
+    "compound-engineering": "3.23.4",
+    "gstack": "1.69.0.0"
+  },
+  "dependency_fingerprint": "sha256:f2dc1613ceed73ef3f961b536725ca411d975a45fc24f7bada3c513f93b22974",
+  "capabilities": {
+    "ce.plan": {
+      "state": "certified",
+      "version": "3.23.4",
+      "fingerprint": "sha256:ce-plan-fixture",
+      "probe_time": "2026-08-26T00:00:00Z"
+    },
+    "browser.headless": {
+      "state": "experimental",
+      "version": null,
+      "fingerprint": "sha256:browser-fixture",
+      "probe_time": "2026-08-26T00:00:00Z"
+    }
+  },
+  "providers": {
+    "claude": {
+      "state": "certified",
+      "version": "claude-fable-5",
+      "fingerprint": "sha256:claude-fixture",
+      "probe_time": "2026-08-26T00:00:00Z"
+    }
+  },
+  "notes": "Credential-free structural fixture."
+}

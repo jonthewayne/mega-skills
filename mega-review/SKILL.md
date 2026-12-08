@@ -13,6 +13,13 @@ commits. **It shares the exact shared modules as `mega-build`** — `mega-review
 > **Reference modules.** This skill's detailed procedures live in its own `references/` folder
 > (`references/preflight.md`, etc.) — read each as the steps below call for it. The skill is self-contained.
 
+## Orchestration owner
+
+Read `references/orchestration-owner.md` first. Standalone mode owns its existing review loop. In caller-owned
+mode, return findings, repair assignment requests, verifier prompts, and typed phase results to Prism; never
+launch or resume the reviewer/fixer yourself. Prism preserves the distinct reviewer binding and decides whether
+repairs are serial or dependency-safe parallel work.
+
 ## 0. Preflight & setup
 
 Run `references/preflight.md` (host, **roles**, demand-driven spawned-launch capability, CE + gstack,

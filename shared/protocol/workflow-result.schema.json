@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://prism.local/schemas/workflow-result-v1.json",
+  "title": "Mega Skills workflow result",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "caller_id", "run_id", "phase", "assignment_requests", "handoff"],
+  "properties": {
+    "schema": { "const": "prism.workflow-result/v1" },
+    "caller_id": { "type": "string", "minLength": 1 },
+    "run_id": { "type": "string", "minLength": 1 },
+    "phase": {
+      "type": "object", "additionalProperties": false,
+      "required": ["phase_id", "phase", "attempt"],
+      "properties": {
+        "phase_id": { "type": "string", "minLength": 1 },
+        "phase": { "enum": ["intake", "planning", "implementation", "review", "verification", "complete", "blocked"] },
+        "attempt": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "assignment_requests": {
+      "type": "array",
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["assignment_id", "role", "unit_ids", "owned_paths", "depends_on", "bounded_prompt"],
+        "properties": {
+          "assignment_id": { "type": "string", "minLength": 1 },
+          "role": { "type": "string", "minLength": 1 },
+          "unit_ids": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+          "owned_paths": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+          "depends_on": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+          "bounded_prompt": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "handoff": {
+      "type": "object", "additionalProperties": false,
+      "required": ["disposition", "summary", "evidence_refs", "missing_capability", "remaining_steps"],
+      "properties": {
+        "disposition": { "enum": ["completed", "needs_repair", "needs_human", "capability_unavailable", "blocked"] },
+        "summary": { "type": "string", "minLength": 1 },
+        "evidence_refs": { "type": "array", "items": { "type": "string" } },
+        "missing_capability": { "type": ["string", "null"], "enum": ["coding_shell", "browser_headless", "browser_authenticated", "native_desktop_observe", "native_desktop_input", null] },
+        "remaining_steps": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+      },
+      "allOf": [
+        { "if": { "properties": { "disposition": { "const": "capability_unavailable" } } }, "then": { "properties": { "missing_capability": { "type": "string" }, "remaining_steps": { "minItems": 1 } } } }
+      ]
+    }
+  }
+}

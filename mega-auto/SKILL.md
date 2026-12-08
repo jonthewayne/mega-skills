@@ -18,6 +18,13 @@ are single-task intake, worktree-by-default, task-sizing, the non-interactive ga
 > `stack-detect.md`, `plan-review-loop.md`, `convergence-loop.md`, `worktree.md`, `finalize.md`) is the same
 > shared set the other skills carry. Self-contained.
 
+## Orchestration owner
+
+Read `references/orchestration-owner.md` first. Standalone mode keeps the unattended conductor below. In
+caller-owned mode, emit the sized unit graph, role assignment requests, bounded prompts, findings, and typed
+phase results to Prism. Do not create workers, reviewers, worktrees, scheduled loops, PR side effects, or a
+second controller; Prism owns those launches and lifecycle decisions.
+
 ## Prerequisites (integration branch + a valid target)
 
 - **Integration branch is configurable, default `dev`; never `main`.** Every worktree branches from / PRs to the

@@ -1,0 +1,231 @@
+#!/usr/bin/env python3
+"""Synchronise Mega Skills' canonical reference sources into installable trees.
+
+The installed skill directories intentionally retain local ``references/`` files so a
+skill remains usable when the source repository is absent.  This script is the one
+writer for those generated copies.  It has no third-party dependencies and never
+deletes files or writes outside the repository passed by ``--root``.
+"""
+
+from __future__ import annotations
+
+import argparse
+import re
+import sys
+import tempfile
+from pathlib import Path
+from typing import Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
+
+
+# This is the generated-tree contract.  Keep it explicit: adding a reference is an
+# intentional compatibility change, not something that silently depends on whatever
+# happens to be present in one checkout.
+REFERENCE_DESTINATIONS: Mapping[str, Tuple[str, ...]] = {
+    "board-adapters.md": ("mega-auto",),
+    "convergence-loop.md": ("mega-auto", "mega-build", "mega-review"),
+    "finalize.md": ("mega-auto", "mega-build", "mega-review"),
+    "host-adapter.md": ("mega-auto", "mega-build", "mega-mind", "mega-plan", "mega-review"),
+    "loop-runbook.md": ("mega-auto",),
+    "orchestration-owner.md": ("mega-auto", "mega-build", "mega-mind", "mega-plan", "mega-review"),
+    "plan-freshness.md": ("mega-auto", "mega-build", "mega-review"),
+    "plan-review-loop.md": ("mega-auto", "mega-build", "mega-plan", "mega-review"),
+    "plan-selection.md": ("mega-auto", "mega-build", "mega-mind", "mega-plan", "mega-review"),
+    "pm-loop.md": ("mega-mind",),
+    "preflight.md": ("mega-auto", "mega-build", "mega-mind", "mega-plan", "mega-review"),
+    "roles.md": ("mega-auto", "mega-build", "mega-plan", "mega-review"),
+    "setup.md": ("mega-auto",),
+    "stack-detect.md": ("mega-auto", "mega-build", "mega-review"),
+    "task-sizing.md": ("mega-auto",),
+    "worktree.md": ("mega-auto", "mega-build", "mega-review"),
+}
+
+REFERENCE_MENTION = re.compile(r"(?:^|[^A-Za-z0-9_])references/([A-Za-z0-9_.-]+\.md)")
+
+
+def repository_root(start: Optional[Path] = None) -> Path:
+    """Resolve the Mega Skills root without relying on the caller's cwd."""
+
+    if start is not None:
+        return start.resolve()
+    return Path(__file__).resolve().parent.parent
+
+
+def canonical_path(root: Path, name: str) -> Path:
+    return root / "shared" / "references" / name
+
+
+def destination_path(root: Path, skill: str, name: str) -> Path:
+    return root / skill / "references" / name
+
+
+def expected_destinations(root: Path) -> Dict[Path, Path]:
+    """Return each generated destination and its canonical source."""
+
+    return {
+        destination_path(root, skill, name): canonical_path(root, name)
+        for name, skills in REFERENCE_DESTINATIONS.items()
+        for skill in skills
+    }
+
+
+def _markdown_files(skill_dir: Path) -> Iterable[Path]:
+    yield skill_dir / "SKILL.md"
+    yield from sorted((skill_dir / "references").glob("*.md"))
+
+
+def referenced_names(skill_dir: Path) -> List[str]:
+    """Find reference paths used by an installable skill and its local modules."""
+
+    found = set()
+    for path in _markdown_files(skill_dir):
+        if not path.is_file():
+            continue
+        try:
+            text = path.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            continue
+        found.update(match.group(1) for match in REFERENCE_MENTION.finditer(text))
+    return sorted(found)
+
+
+def layout_errors(root: Path, include_generated_content: bool = True) -> List[str]:
+    """Validate the canonical inventory and every installable skill tree.
+
+    ``include_generated_content=False`` is used before a sync to validate only the
+    source inventory and reference mapping.  Normal checks keep it true.
+    """
+
+    errors: List[str] = []
+    shared_dir = root / "shared" / "references"
+    if not shared_dir.is_dir():
+        errors.append(f"missing canonical reference directory: {shared_dir}")
+        return errors
+
+    expected_names = set(REFERENCE_DESTINATIONS)
+    actual_names = {path.name for path in shared_dir.iterdir() if path.is_file()}
+    for name in sorted(expected_names - actual_names):
+        errors.append(f"missing canonical reference: shared/references/{name}")
+    for name in sorted(actual_names - expected_names):
+        errors.append(f"unregistered canonical reference: shared/references/{name}")
+
+    for name, skills in REFERENCE_DESTINATIONS.items():
+        source = canonical_path(root, name)
+        if not source.is_file():
+            continue
+        source_bytes = source.read_bytes()
+        for skill in skills:
+            skill_dir = root / skill
+            skill_file = skill_dir / "SKILL.md"
+            target = destination_path(root, skill, name)
+            if not skill_file.is_file():
+                errors.append(f"missing installable skill entrypoint: {skill}/SKILL.md")
+            if not target.is_file():
+                errors.append(f"missing generated reference: {target.relative_to(root)}")
+            elif include_generated_content and target.read_bytes() != source_bytes:
+                errors.append(f"generated reference drift: {target.relative_to(root)}")
+
+    for skill in sorted({skill for skills in REFERENCE_DESTINATIONS.values() for skill in skills}):
+        skill_dir = root / skill
+        refs_dir = skill_dir / "references"
+        if not refs_dir.is_dir():
+            errors.append(f"missing references directory: {skill}/references")
+            continue
+        expected_for_skill = {
+            name for name, skills in REFERENCE_DESTINATIONS.items() if skill in skills
+        }
+        actual_for_skill = {path.name for path in refs_dir.glob("*.md")}
+        for name in sorted(actual_for_skill - expected_for_skill):
+            errors.append(f"unregistered generated reference: {skill}/references/{name}")
+        for name in sorted(expected_for_skill - actual_for_skill):
+            errors.append(f"missing generated reference: {skill}/references/{name}")
+
+        # Every local cross-reference must resolve inside this installable tree.  An
+        # absolute source-repository dependency would defeat the self-contained rule.
+        for path in _markdown_files(skill_dir):
+            if not path.is_file():
+                continue
+            text = path.read_text(encoding="utf-8")
+            if "shared/references" in text or "/SoftwareFactory/skills/mega-skills" in text:
+                errors.append(f"non-self-contained source path in {path.relative_to(root)}")
+            for name in referenced_names(skill_dir):
+                if not (refs_dir / name).is_file():
+                    errors.append(
+                        f"unresolved local reference: {path.relative_to(root)} -> references/{name}"
+                    )
+                    break
+
+    return sorted(set(errors))
+
+
+def _atomic_write(path: Path, content: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, temporary = tempfile.mkstemp(prefix=f".{path.name}.", dir=str(path.parent))
+    try:
+        with open(fd, "wb", closefd=True) as handle:
+            handle.write(content)
+            handle.flush()
+        Path(temporary).replace(path)
+    except BaseException:
+        try:
+            Path(temporary).unlink()
+        except FileNotFoundError:
+            pass
+        raise
+
+
+def sync(root: Path) -> int:
+    """Write generated copies; return the number of files whose bytes changed."""
+
+    errors = layout_errors(root, include_generated_content=False)
+    source_errors = [error for error in errors if "generated reference" not in error]
+    # A missing destination is expected during a first generation, while missing or
+    # unregistered sources/trees are not recoverable by a copy operation.
+    source_errors = [
+        error
+        for error in source_errors
+        if not error.startswith("missing generated reference:")
+        and not (
+            error.startswith("unresolved local reference:")
+            and any(
+                error.endswith("references/" + name)
+                for name in REFERENCE_DESTINATIONS
+            )
+        )
+    ]
+    if source_errors:
+        raise ValueError("\n".join(source_errors))
+
+    changed = 0
+    for destination, source in sorted(expected_destinations(root).items(), key=lambda item: str(item[0])):
+        content = source.read_bytes()
+        if not destination.is_file() or destination.read_bytes() != content:
+            _atomic_write(destination, content)
+            changed += 1
+    return changed
+
+
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check", action="store_true", help="fail when generated copies drift; do not write")
+    parser.add_argument("--root", type=Path, help="Mega Skills repository root (defaults to this script's root)")
+    args = parser.parse_args(argv)
+    root = repository_root(args.root)
+    try:
+        if args.check:
+            errors = layout_errors(root)
+            if errors:
+                for error in errors:
+                    print(f"ERROR {error}", file=sys.stderr)
+                return 1
+            print(f"OK references: {len(REFERENCE_DESTINATIONS)} canonical sources; generated copies are in sync")
+            return 0
+        changed = sync(root)
+        print(f"OK references: synchronised {changed} changed generated copies")
+        return 0
+    except (OSError, ValueError) as error:
+        print(f"ERROR {error}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
